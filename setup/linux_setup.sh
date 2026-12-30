@@ -1,105 +1,185 @@
 #!/bin/bash
 
-# This script is used to install various utilities that are useful on any raspberry pi
-# Eventually we can make it smarter by asking the user if they want to install/configure
-# some of the tools
+set -euo pipefail
 
-HERE="$(dirname "$(realpath "$0")")"
+# Linux setup script supporting Ubuntu/Debian on x86_64 and aarch64 (including NVIDIA Jetson).
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=setup/common_setup.sh
-source "${HERE}"/common_setup.sh
+source "${HERE}/common_setup.sh"
 
-if [[ ${EUID} -eq 0 ]]; then
-    color_print "${_C_BOLD}${_C_ITALIC}${_C_RED}" "This script should not be run as root! Exiting..."
-    exit 1
-fi
+read_package_list() {
+    local file="${1}"
+    grep -Ev '^[[:space:]]*(#|$)' "${file}"
+}
 
+# Filter requested apt packages against apt-cache so older Ubuntu/JetPack repos don't abort setup.
+apt_install_available() {
+    local -a requested=("$@")
+    local -a available=()
+    local -a missing=()
+    local pkg
 
-run_as_root() {
-    if [[ ${EUID} -ne 0 ]]; then
-        color_print "${_C_BOLD}${_C_YELLOW}" "Elevating privileges to run as root..."
-        sudo bash -c "$(declare -f "${1}"); ${1}"
-    else
-    "$1"
+    for pkg in "${requested[@]}"; do
+        if apt-cache show "${pkg}" >/dev/null 2>&1; then
+            available+=("${pkg}")
+        else
+            missing+=("${pkg}")
+        fi
+    done
+
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        color_print "${_C_YELLOW}" "Skipping unavailable apt packages on ${DISTRO_ID:-linux} ${DISTRO_VERSION_ID:-}: ${missing[*]}"
+    fi
+
+    if [[ ${#available[@]} -gt 0 ]]; then
+        sudo apt-get install -y "${available[@]}"
     fi
 }
 
 install_essential_tools() {
-    echo -e "\n${_C_CYAN}Installing essential tools ...${_C_RESET}\n"
+    color_print "${_C_CYAN}" "Installing essential Linux tools..."
 
-    apt-get update
+    local -a pkgs=()
+    local pkg
+    while IFS='' read -r pkg; do
+        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
+    done < <(read_package_list "${HERE}/dependencies/common.txt")
 
-    # Basic utilities
-    xargs apt-get install -y < "${HERE}"/dependencies/common.txt
-    xargs apt-get install -y < "${HERE}"/dependencies/tools_Linux.txt
+    while IFS='' read -r pkg; do
+        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
+    done < <(read_package_list "${HERE}/dependencies/tools_Linux.txt")
 
-    if [ -e "$(which nvidia-smi)" ]; then
-        apt-get install -y \
-            nvtop
+    if [[ "${IS_JETSON}" == "true" ]]; then
+        color_print "${_C_YELLOW}" "Jetson detected: use tegrastats or jetson-stats (jtop) for GPU monitoring."
+    elif command -v nvidia-smi >/dev/null 2>&1; then
+        pkgs+=("nvtop")
+    fi
+
+    apt_install_available "${pkgs[@]}"
+}
+
+install_dev_tools() {
+    color_print "${_C_CYAN}" "Installing Linux build/dev tools..."
+
+    local -a pkgs=()
+    local pkg
+    while IFS='' read -r pkg; do
+        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
+    done < <(read_package_list "${HERE}/dependencies/build_Linux.txt")
+
+    apt_install_available "${pkgs[@]}"
+}
+
+ensure_docker_group() {
+    if getent group docker >/dev/null 2>&1; then
+        if ! id -nG "${USER}" | grep -qw docker; then
+            color_print "${_C_CYAN}" "Adding ${USER} to docker group (re-login required to take effect)..."
+            sudo usermod -aG docker "${USER}"
+        fi
     fi
 }
 
-
-install_dev_tools() {
-    echo -e "\n${_C_CYAN}Installing dev tools ...${_C_RESET}\n"
-
-    apt-get update
-
-    xargs apt-get install -y < "${HERE}"/dependencies/build_Linux.txt
-}
-
 install_docker() {
-    echo -e "\n${_C_CYAN}Installing docker ...${_C_RESET}\n"
+    if [[ "${SKIP_DOCKER}" == "true" ]]; then
+        color_print "${_C_CYAN}" "--skip-docker set: skipping Docker installation."
+        return 0
+    fi
 
-    apt-get update
-    # Install some stuff in prep for docker
-    apt-get install -y \
-        apt-transport-https \
-        ca-certificates \
-        curl \
-        gnupg \
-        lsb-release \
-        cgroupfs-mount \
-        cgroup-lite
-    # Add Docker's official GPG key:
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-    # Add the repository to Apt sources:
-    # shellcheck disable=SC1091
-    echo \
-        "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
-        $(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}") stable" | \
-        tee /etc/apt/sources.list.d/docker.list > /dev/null
+    if [[ "${IS_JETSON}" == "true" ]]; then
+        color_print "${_C_YELLOW}" "Jetson detected: preserving JetPack's preinstalled Docker & NVIDIA container runtime."
+        ensure_docker_group
+        return 0
+    fi
 
-    # Install docker and associated packages
-    apt-get update
-    apt-get install -y \
+    if command -v docker >/dev/null 2>&1; then
+        color_print "${_C_CYAN}" "Docker already installed. Skipping."
+        ensure_docker_group
+        return 0
+    fi
+
+    local docker_distro="${DISTRO_ID}"
+    case "${docker_distro}" in
+        ubuntu|debian) ;;
+        pop|linuxmint)
+            docker_distro="ubuntu"
+            ;;
+        *)
+            color_print "${_C_YELLOW}" "Unsupported distro '${DISTRO_ID}' for automated Docker repo setup. Skipping Docker."
+            return 0
+            ;;
+    esac
+
+    if [[ -z "${DISTRO_CODENAME}" ]]; then
+        color_print "${_C_YELLOW}" "Could not determine distro codename; skipping Docker repo setup."
+        return 0
+    fi
+
+    color_print "${_C_CYAN}" "Installing Docker Engine for ${docker_distro} (${DISTRO_CODENAME}, ${ARCH_TYPE})..."
+
+    sudo apt-get install -y ca-certificates curl gnupg
+
+    local repo_release_url="https://download.docker.com/linux/${docker_distro}/dists/${DISTRO_CODENAME}/Release"
+    if ! curl -fsSI "${repo_release_url}" >/dev/null 2>&1; then
+        color_print "${_C_YELLOW}" "Docker apt repo does not yet publish packages for '${DISTRO_CODENAME}'; falling back to distro docker.io."
+        apt_install_available docker.io docker-compose-v2
+        ensure_docker_group
+        return 0
+    fi
+
+    sudo install -m 0755 -d /etc/apt/keyrings
+    sudo curl -fsSL "https://download.docker.com/linux/${docker_distro}/gpg" -o /etc/apt/keyrings/docker.asc
+    sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+    local dpkg_arch
+    dpkg_arch="$(dpkg --print-architecture)"
+    echo "deb [arch=${dpkg_arch} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${docker_distro} ${DISTRO_CODENAME} stable" \
+        | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+
+    sudo apt-get update
+    sudo apt-get install -y \
         docker-ce \
         docker-ce-cli \
         containerd.io \
         docker-buildx-plugin \
-        docker-compose-plugin \
-        docker-compose
+        docker-compose-plugin
+
+    ensure_docker_group
 }
 
+main() {
+    parse_setup_args "$@"
+    detect_platform
 
-run_as_root install_essential_tools
+    if [[ "${OS_TYPE}" != "Linux" ]]; then
+        color_print "${_C_RED}" "linux_setup.sh can only be run on Linux (detected ${OS_TYPE})."
+        exit 1
+    fi
 
-run_as_root install_dev_tools
+    if [[ ${EUID} -eq 0 ]]; then
+        color_print "${_C_BOLD}${_C_ITALIC}${_C_RED}" "This script should not be run as root! Run as your regular user (sudo will be used when needed)."
+        exit 1
+    fi
 
-if ! which docker >/dev/null 2>&1; then
-    run_as_root install_docker
-    # Add the current user to the docker group
-    sudo usermod -aG docker "${USER}"
-fi
+    if [[ "${DOTFILES_ONLY}" != "true" ]]; then
+        if ! command -v apt-get >/dev/null 2>&1; then
+            color_print "${_C_YELLOW}" "apt-get not found; skipping apt package installs."
+        else
+            sudo apt-get update
+            install_essential_tools
+            install_dev_tools
+            install_docker
+        fi
+        install_python_tools
+    else
+        color_print "${_C_CYAN}" "--dotfiles-only set: skipping apt, Docker, and Python installs."
+    fi
 
-install_python_tools
+    install_dotfiles
+    setup_git
 
-setup_git
+    color_print "${_C_GREEN}" "Linux setup complete!"
+}
 
-# Some things still to do here:
-# - Install zsh and oh-my-zsh
-# setup_zsh
-# - Copy various dotfiles to the home directory
-# install_dotfiles
+main "$@"

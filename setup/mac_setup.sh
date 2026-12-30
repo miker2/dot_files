@@ -1,79 +1,119 @@
-#! /bin/bash
+#!/bin/bash
 
-HERE="$(dirname "$(realpath "$0")")"
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=setup/common_setup.sh
 source "${HERE}/common_setup.sh"
 
-echo "Running script located at ${HERE}"
+read_package_list() {
+    local file="${1}"
+    grep -Ev '^[[:space:]]*(#|$)' "${file}"
+}
 
+install_mac_packages() {
+    if ! xcode-select -p >/dev/null 2>&1; then
+        color_print "${_C_CYAN}" "Xcode Command Line Tools not found. Installing..."
+        xcode-select --install || true
+    fi
 
-if [ -z "$(xcode-select -p)" ]; then
-	echo "XCode not found. Installing."
-	xcode-select --install
-fi
+    export HOMEBREW_NO_ENV_HINTS=1
+    install_brew
 
-export HOMEBREW_NO_ENV_HINTS=1
+    local -a formulas_installed=()
+    local -a casks_installed=()
+    local item
+    while IFS='' read -r item; do
+        [[ -n "${item}" ]] && formulas_installed+=("${item}")
+    done < <(brew list --formula)
+    while IFS='' read -r item; do
+        [[ -n "${item}" ]] && casks_installed+=("${item}")
+    done < <(brew list --cask)
 
-# We need to get homebrew if we don't already have it.
-install_brew
+    local -a formulas_to_install=(
+        bash
+        zsh-completions
+        watch
+        findutils
+        coreutils
+        ninja
+        ctags
+        dos2unix
+        graphviz
+        wget
+        gh
+        shellcheck
+    )
+    while IFS='' read -r item; do
+        [[ -n "${item}" ]] && formulas_to_install+=("${item}")
+    done < <(read_package_list "${HERE}/dependencies/common.txt")
 
-# Get the list of brews already installed:
-while IFS='' read -r formula; do FORMULAS_INSTALLED+=("${formula}"); done < <(brew list --formula)
-while IFS='' read -r cask; do CASKS_INSTALLED+=("${cask}"); done < <(brew list --cask)
+    local -a casks_to_install=(
+        xquartz
+        visual-studio-code
+    )
 
-# Here is the list of brews we want to install:
-FORMULAS_TO_INSTALL="watch findutils coreutils \
-  ninja ctags universal-ctags dos2unix \
-  ext4fuse graphviz wget $(tr '\n' ' ' < "${HERE}"/dependencies/common.txt)"
-CASKS_TO_INSTALL="xquartz emacs visual-studio-code"
+    color_print "${_C_CYAN}" "Updating Homebrew packages..."
+    brew upgrade || true
 
-# Upgrade brew:
-brew upgrade
+    local formula
+    for formula in "${formulas_to_install[@]}"; do
+        if [[ ! " ${formulas_installed[*]} " =~ [[:space:]]${formula}[[:space:]] ]]; then
+            color_print "${_C_BOLD}${_C_RED}" " +++ Installing formula: ${formula}"
+            brew install "${formula}"
+        else
+            echo -e "${_C_ITALIC}${_C_CYAN}${formula}${_C_RESET} already installed. Skipping..."
+        fi
+    done
 
-# Homebrew is smart enough to handle "installing" the same thing multiple times, so
-# we might not actually need this logic.
-for FORMULA in ${FORMULAS_TO_INSTALL}; do
-	# shellcheck disable=SC2076
-	if [[ ! " ${FORMULAS_INSTALLED[*]} " =~ " ${FORMULA} " ]]; then
-		echo -e "${_C_BOLD}${_C_RED} +++ ${_C_RESET}${FORMULA} not installed. Installing."
-		brew install "${FORMULA}"
-	else
-		echo -e "${_C_ITALIC}${_C_CYAN}${FORMULA}${_C_RESET} already installed. Skipping..."
-	fi
-done
+    local cask
+    for cask in "${casks_to_install[@]}"; do
+        if [[ ! " ${casks_installed[*]} " =~ [[:space:]]${cask}[[:space:]] ]]; then
+            color_print "${_C_BOLD}${_C_RED}" " +++ Installing cask: ${cask}"
+            brew install --cask "${cask}"
+        else
+            echo -e "${_C_ITALIC}${_C_CYAN}${cask}${_C_RESET} already installed. Skipping..."
+        fi
+    done
 
-for CASK in ${CASKS_TO_INSTALL}; do
-	# shellcheck disable=SC2076
-	if [[ ! " ${CASKS_INSTALLED[*]} " =~ " ${CASK} " ]]; then
-		echo -e "${_C_BOLD}${_C_RED} +++ ${_C_RESET}${CASK} not installed. Installing."
-        brew install --cask "${CASK}"
-	else
-		echo -e "${_C_ITALIC}${_C_CYAN}${CASK}${_C_RESET} already installed. Skipping..."
-	fi
-done
-# Clean up:
-brew cleanup
+    brew cleanup
+    unset HOMEBREW_NO_ENV_HINTS
 
-unset HOMEBREW_NO_ENV_HINTS
+    # Copy git bash completion if available from Xcode CLT
+    local brew_prefix
+    brew_prefix="$(brew --prefix)"
+    local git_comp_src="/Applications/Xcode.app/Contents/Developer/usr/share/git-core/git-completion.bash"
+    local git_comp_dir="${brew_prefix}/etc/bash_completion.d"
+    if [[ -d "${git_comp_dir}" ]] && [[ ! -f "${git_comp_dir}/git-completion.bash" ]] && [[ -f "${git_comp_src}" ]]; then
+        cp "${git_comp_src}" "${git_comp_dir}/git-completion.bash"
+    fi
 
-# If the git-completion.bash file doesn't exist, copy it to bash_completion.d
-if [ ! -f /usr/local/etc/bash_completion.d/git-completion ] && \
-     [ -f /Applications/Xcode.app/Contents/Developer/usr/share/git-core/git-completion.bash ]; then
-		cp /Applications/Xcode.app/Contents/Developer/usr/share/git-core/git-completion.bash /usr/local/etc/bash_completion.d/.
-fi
+    if [[ -f "${HERE}/mac_modify_system_settings.sh" ]]; then
+        bash "${HERE}/mac_modify_system_settings.sh"
+    fi
+}
 
-if [ ! -x "${HERE}"/modify_system_settings.sh ]; then
-	chmod +x "${HERE}"/modify_system_settings.sh
-fi
-"${HERE}"/modify_system_settings.sh
+main() {
+    parse_setup_args "$@"
+    detect_platform
 
-# Some things that are missing include setting up emacs, downloading and configuring atom
+    if [[ "${OS_TYPE}" != "Darwin" ]]; then
+        color_print "${_C_RED}" "mac_setup.sh can only be run on macOS (detected ${OS_TYPE})."
+        exit 1
+    fi
 
-install_python_tools
+    if [[ "${DOTFILES_ONLY}" != "true" ]]; then
+        install_mac_packages
+        install_python_tools
+    else
+        color_print "${_C_CYAN}" "--dotfiles-only set: skipping Homebrew, system settings, and Python installs."
+    fi
 
-setup_git
+    install_dotfiles
+    setup_git
 
-# setup_zsh
+    color_print "${_C_GREEN}" "macOS setup complete!"
+}
 
-# install_dotfiles
+main "$@"

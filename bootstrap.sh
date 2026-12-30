@@ -1,70 +1,128 @@
-#! /bin/bash
+#!/bin/bash
 
-install_brew() {
-    if which brew >/dev/null 2>&1; then
-        echo -e "\nbrew already installed. Skipping.\n"
-    else
-        echo -e "\nInstalling Homebrew ...\n"
-        bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+set -euo pipefail
+
+# Bootstrap script for setting up a new or existing machine using https://github.com/miker2/dot_files.
+
+REPO_URL="${DOTFILES_REPO_URL:-https://github.com/miker2/dot_files.git}"
+BRANCH="${DOTFILES_BRANCH:-update-setup}"
+DEST="${HOME}/.dotfiles"
+
+bootstrap_usage() {
+    cat <<'EOF'
+Usage: bootstrap.sh [OPTIONS]
+
+Bootstrap options:
+  --branch <name>   Git branch to clone/checkout (default: update-setup)
+  -h, --help        Show this help message
+
+Forwarded setup options:
+  --dotfiles-only   Skip OS package/tool installs; only configure git and dotfile stubs
+  --with-conda      Also install Miniforge3 (uv is installed by default)
+  --skip-docker     Skip Docker installation on Linux
+EOF
+}
+
+install_brew_bootstrap() {
+    if command -v brew >/dev/null 2>&1; then
+        echo "Homebrew already installed."
+        return 0
+    fi
+    if [[ -x /opt/homebrew/bin/brew ]]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+        return 0
+    elif [[ -x /usr/local/bin/brew ]]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+        return 0
+    fi
+
+    echo "Installing Homebrew..."
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+    if [[ -x /opt/homebrew/bin/brew ]]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+    elif [[ -x /usr/local/bin/brew ]]; then
+        eval "$(/usr/local/bin/brew shellenv)"
     fi
 }
 
-_bootstrap_main () {
-    # Get the OS type. Linux and MacOS are supported
-    local -r OS_TYPE=$(uname)
-    local -r ARCH_TYPE=$(uname -m)
-    case ${OS_TYPE} in
-        "Linux")
-            SETUP_FILE="linux_setup.sh"
-            if [[ -z "$(which git)" ]]; then
+_bootstrap_main() {
+    local -a forward_args=()
+
+    while [[ $# -gt 0 ]]; do
+        case "${1}" in
+            --branch)
+                if [[ $# -lt 2 ]]; then
+                    echo "Error: --branch requires a branch name." >&2
+                    exit 1
+                fi
+                BRANCH="${2}"
+                shift 2
+                ;;
+            -h|--help)
+                bootstrap_usage
+                exit 0
+                ;;
+            *)
+                forward_args+=("${1}")
+                shift
+                ;;
+        esac
+    done
+
+    local os_type arch_type setup_file
+    os_type="$(uname -s)"
+    arch_type="$(uname -m)"
+
+    case "${os_type}" in
+        Linux)
+            setup_file="linux_setup.sh"
+            if ! command -v git >/dev/null 2>&1; then
                 sudo apt-get update
-                sudo apt-get install -y git
+                sudo apt-get install -y git curl
             fi
             ;;
-        "Darwin")
-            SETUP_FILE="mac_setup.sh"
-            install_brew
-            if [[ -z "$(which git)" ]]; then
+        Darwin)
+            setup_file="mac_setup.sh"
+            install_brew_bootstrap
+            if ! command -v git >/dev/null 2>&1; then
                 brew install git
             fi
             ;;
         *)
-            echo "Unsupported OS type: ${OS_TYPE}"
+            echo "Unsupported OS type: ${os_type}" >&2
             exit 1
             ;;
     esac
 
-    local -r REPO="https://github.com/miker2/computer_setup.git"
-    local -r DEST="${HOME}/.dotfiles"
+    echo "OS_TYPE=${os_type} ARCH_TYPE=${arch_type} BRANCH=${BRANCH}"
 
-    echo "OS_TYPE=${OS_TYPE}"
-    echo "ARCH_TYPE=${ARCH_TYPE}"
-
-    if [ -d "${DEST}" ]; then
-        echo "Directory ${DEST} already exists. Updating..."
-
-        pushd "${DEST}" || echo "Failed to change directory to ${DEST}" && exit 1
-            git fetch
-            git checkout master
-            git pull
-        popd || echo "Failed to change back to previous directory" && exit 1
+    if [[ -d "${DEST}/.git" ]]; then
+        echo "Updating existing repository in ${DEST}..."
+        git -C "${DEST}" fetch origin
+        git -C "${DEST}" checkout "${BRANCH}"
+        git -C "${DEST}" pull --ff-only origin "${BRANCH}"
     else
-        git clone --depth 1 --recurse-submodules ${REPO} "${DEST}"
+        if [[ -d "${HOME}/dot_files/.git" ]]; then
+            echo "Note: legacy clone found at ${HOME}/dot_files; standard location is ${DEST}."
+        fi
+        echo "Cloning ${REPO_URL} (branch: ${BRANCH}) into ${DEST}..."
+        git clone --branch "${BRANCH}" --recurse-submodules "${REPO_URL}" "${DEST}"
     fi
 
-    if [ ! -f "${DEST}/setup/${SETUP_FILE}" ]; then
-        echo "Setup file ${SETUP_FILE} not found in ${DEST}/setup/"
+    if [[ ! -f "${DEST}/setup/${setup_file}" ]]; then
+        echo "Setup script not found: ${DEST}/setup/${setup_file}" >&2
         exit 1
     fi
 
-    echo "Running ${DEST}/setup/${SETUP_FILE}"
-    # bash "${DEST}/setup/${SETUP_FILE}" || {
-    #    echo "Failed to run setup script ${DEST}/setup/${SETUP_FILE}"
-    #    exit 1
-    # }
-    echo "Test completed successfully."
+    echo "Running ${DEST}/setup/${setup_file}..."
+    if [[ ${#forward_args[@]} -gt 0 ]]; then
+        bash "${DEST}/setup/${setup_file}" "${forward_args[@]}"
+    else
+        bash "${DEST}/setup/${setup_file}"
+    fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-  _bootstrap_main
+    _bootstrap_main "$@"
 fi
