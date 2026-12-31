@@ -41,13 +41,13 @@ bash /tmp/bootstrap.sh --with-conda
 
 Setup uses **idempotent source/include stubs** (`# >>> dotfiles >>>` ... `# <<< dotfiles <<<`) in your home directory files rather than overwriting them:
 
-- `~/.bashrc` → sources `~/.dotfiles/.bashrc`
+- `~/.bashrc` → minimal stub sourcing `~/.dotfiles/.bash.custom` (which also sources optional machine-local `~/.bash.custom` so distro `~/.bashrc` stays clean)
 - `~/.bash_profile` → sources `~/.dotfiles/.bash_profile`
 - `~/.zshrc` → sources `~/.dotfiles/.zshrc`
 - `~/.gitconfig` → prepends `[include] path = ~/.dotfiles/.gitconfig`
 - `~/.tmux.conf` → prepends `source-file ~/.dotfiles/.tmux.conf`
 
-This keeps machine-specific settings (work vs. personal git `[user]`/credential helpers, `conda init`, `nvm`, `lmstudio`, local aliases) inside your local home files so `~/.dotfiles` stays clean and easy to sync via `git pull`.
+This keeps machine-specific settings (work vs. personal git `[user]`/credential helpers, optional `~/.bash.custom`, `conda init`, `nvm`, `lmstudio`, local aliases) out of the repo so `~/.dotfiles` stays clean and easy to sync via `git pull`.
 
 ## Shell & Prompt
 

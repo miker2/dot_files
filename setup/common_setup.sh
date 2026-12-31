@@ -361,10 +361,10 @@ install_dotfiles() {
     local start_marker="# >>> dotfiles >>>"
     local end_marker="# <<< dotfiles <<<"
 
-    # ~/.bashrc (append so dotfiles prompt/aliases override distro defaults; local overrides can go below)
+    # ~/.bashrc (minimal stub sourcing ~/.dotfiles/.bash.custom so distro ~/.bashrc stays clean)
     ensure_managed_block "${HOME}/.bashrc" "${start_marker}" "${end_marker}" \
-        "if [ -f \"${dotfiles_shell_expr}/.bashrc\" ]; then
-    . \"${dotfiles_shell_expr}/.bashrc\"
+        "if [ -f \"${dotfiles_shell_expr}/.bash.custom\" ]; then
+    . \"${dotfiles_shell_expr}/.bash.custom\"
 fi" "append"
 
     # ~/.bash_profile (ensure login bash shells load ~/.bashrc)

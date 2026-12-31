@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Shared interactive bash configuration.
-# Sourced via stub from ~/.bashrc so machine-local overrides stay in ~/.bashrc.
+# Sourced via a minimal stub in ~/.bashrc so distro ~/.bashrc stays nearly untouched.
 
 # If not running interactively, do nothing
 case $- in
@@ -109,3 +109,9 @@ else
     PROMPT_COMMAND="_dotfiles_bash_prompt"
 fi
 unset _dotfiles_prompt_mode _dotfiles_omp_cfg
+
+# Load machine-local bash customizations if present (keeps distro ~/.bashrc clean)
+if [ -f "${HOME}/.bash.custom" ]; then
+    # shellcheck disable=SC1091
+    . "${HOME}/.bash.custom"
+fi

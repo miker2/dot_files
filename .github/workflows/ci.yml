@@ -38,7 +38,7 @@ jobs:
             setup/mac_setup.sh \
             setup/linux_setup.sh \
             setup/mac_modify_system_settings.sh \
-            .bashrc \
+            .bash.custom \
             .bash_profile \
             .bash_aliases \
             shell/common.sh
@@ -107,6 +107,7 @@ jobs:
           printf 'source-file ~/dot_files/.tmux.conf\nset -g mouse on\n' > "${TEST_HOME}/.tmux.conf"
           printf '[user]\n\tname = CI User\n\temail = ci@example.com\n[init]\n\tdefaultBranch = main\n' > "${TEST_HOME}/.gitconfig"
           printf '# local bashrc\nexport LOCAL_TEST_VAR=1\n' > "${TEST_HOME}/.bashrc"
+          printf 'export LOCAL_BASH_CUSTOM_VAR=42\n' > "${TEST_HOME}/.bash.custom"
 
           echo "=== Run 1 ==="
           HOME="${TEST_HOME}" bash setup/linux_setup.sh --dotfiles-only </dev/null
@@ -139,6 +140,7 @@ jobs:
             _dotfiles_bash_prompt
             [[ "${PS1}" == *"╭╴"* && "${PS1}" == *"╰╴"* ]]
             test "$(VIRTUAL_ENV=/tmp/myproj/.venv _dotfiles_py_env)" = "(myproj) "
+            test "${LOCAL_BASH_CUSTOM_VAR:-}" = "42"
             alias ll g2 >/dev/null
           ' </dev/null
 
