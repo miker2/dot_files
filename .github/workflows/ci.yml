@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install lint dependencies
         run: |
@@ -64,13 +64,14 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-22.04 # Matches JetPack 6 (GitHub runner EOL Apr 2027)
-          - ubuntu-24.04
-          - ubuntu-26.04
-          - ubuntu-26.04-arm # Real Linux aarch64 coverage
+          - ubuntu-22.04      # x86_64 (runner EOL Apr 2027)
+          - ubuntu-24.04      # x86_64
+          - ubuntu-26.04      # x86_64 (ThinkPad)
+          - ubuntu-22.04-arm  # aarch64 (michael-jetson-nano, L4T R36.5.0; runner EOL Apr 2027)
+          - ubuntu-24.04-arm  # aarch64 (jetson-agx, L4T R39.2.0 / JetPack 7.2)
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install test dependencies
         run: |
@@ -188,7 +189,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Ensure tmux is available
         run: command -v tmux >/dev/null 2>&1 || brew install tmux
