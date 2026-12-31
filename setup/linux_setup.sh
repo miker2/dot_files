@@ -9,11 +9,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=setup/common_setup.sh
 source "${HERE}/common_setup.sh"
 
-read_package_list() {
-    local file="${1}"
-    grep -Ev '^[[:space:]]*(#|$)' "${file}"
-}
-
 # Filter requested apt packages against apt-cache so older Ubuntu/JetPack repos don't abort setup.
 apt_install_available() {
     local -a requested=("$@")
@@ -38,36 +33,20 @@ apt_install_available() {
     fi
 }
 
-install_essential_tools() {
-    color_print "${_C_CYAN}" "Installing essential Linux tools..."
+install_packages() {
+    color_print "${_C_CYAN}" "Installing Linux packages..."
 
     local -a pkgs=()
-    local pkg
-    while IFS='' read -r pkg; do
-        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
-    done < <(read_package_list "${HERE}/dependencies/common.txt")
-
-    while IFS='' read -r pkg; do
-        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
-    done < <(read_package_list "${HERE}/dependencies/tools_Linux.txt")
+    mapfile -t pkgs < <(read_package_lists \
+        "${HERE}/dependencies/common.txt" \
+        "${HERE}/dependencies/tools_Linux.txt" \
+        "${HERE}/dependencies/build_Linux.txt")
 
     if [[ "${IS_JETSON}" == "true" ]]; then
         color_print "${_C_YELLOW}" "Jetson detected: use tegrastats or jetson-stats (jtop) for GPU monitoring."
     elif command -v nvidia-smi >/dev/null 2>&1; then
         pkgs+=("nvtop")
     fi
-
-    apt_install_available "${pkgs[@]}"
-}
-
-install_dev_tools() {
-    color_print "${_C_CYAN}" "Installing Linux build/dev tools..."
-
-    local -a pkgs=()
-    local pkg
-    while IFS='' read -r pkg; do
-        [[ -n "${pkg}" ]] && pkgs+=("${pkg}")
-    done < <(read_package_list "${HERE}/dependencies/build_Linux.txt")
 
     apt_install_available "${pkgs[@]}"
 }
@@ -158,7 +137,7 @@ main() {
     fi
 
     if [[ ${EUID} -eq 0 ]]; then
-        color_print "${_C_BOLD}${_C_ITALIC}${_C_RED}" "This script should not be run as root! Run as your regular user (sudo will be used when needed)."
+        color_print "${_C_RED}" "This script should not be run as root! Run as your regular user (sudo will be used when needed)."
         exit 1
     fi
 
@@ -167,8 +146,7 @@ main() {
             color_print "${_C_YELLOW}" "apt-get not found; skipping apt package installs."
         else
             sudo apt-get update
-            install_essential_tools
-            install_dev_tools
+            install_packages
             install_docker
         fi
         install_python_tools

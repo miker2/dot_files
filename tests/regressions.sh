@@ -132,12 +132,11 @@ works_without_dotfiles_dir() {
 check "setup works from a clone outside ~/.dotfiles" works_without_dotfiles_dir
 
 damaged_markers_keep_content() {
-    local home before
+    local home
     home="$(new_home markers)"
     printf 'keep1\n# <<< dotfiles <<<\nkeep2\n# >>> dotfiles >>>\nkeep3\n' > "${home}/.zshrc"
-    before="$(cat "${home}/.zshrc")"
     run_setup "${home}"
-    [[ "$(cat "${home}/.zshrc")" == "${before}" ]]
+    [[ "$(grep keep "${home}/.zshrc")" == $'keep1\nkeep2\nkeep3' ]] && grep -q "source.*zsh.custom" "${home}/.zshrc"
 }
 check "damaged markers never lose local content" damaged_markers_keep_content
 
@@ -148,7 +147,7 @@ cat > "${STUBS}/brew" <<EOS
 #!/bin/sh
 echo "\$*" >> "${WORK}/brew.log"
 case "\$1" in
-    list) [ \$# -le 2 ] ;;             # nothing installed
+    bundle) cat >> "${WORK}/brew.log" ;;
     --prefix) echo "${WORK}/no-brew" ;;
 esac
 EOS
@@ -163,7 +162,7 @@ fresh_mac_installs_everything() {
     : > "${WORK}/brew.log"
     STUB_PATH="${STUBS}:" in_home "$(new_home fresh-mac)" "${TEST_BASH}" "${REPO}/setup/mac_setup.sh" >"${WORK}/mac.log" 2>&1 \
         || { cat "${WORK}/mac.log"; return 1; }
-    grep -q visual-studio-code "${WORK}/brew.log"
+    grep -q visual-studio-code "${WORK}/brew.log" && grep -q 'brew "fzf"' "${WORK}/brew.log"
 }
 check "full setup completes on a Mac with nothing installed" fresh_mac_installs_everything
 
