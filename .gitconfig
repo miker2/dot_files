@@ -19,8 +19,9 @@
 	logs = log --stat
 	glog = log --graph
 	pu = !git push --set-upstream origin $(git branch --show-current)
-	# https://gist.github.com/johnpolacek/69604a1f6861129ef088
-	unstage = reset --soft HEAD^
+	unstage = restore --staged
+	# Undo the last commit, keeping its changes staged
+	uncommit = reset --soft HEAD^
 	ls = log --pretty=format:"%C(yellow)%h%Cred%d\\ %Creset%s%Cblue\\ [%cn]" --decorate
 	ll = log --pretty=format:"%C(yellow)%h%Cred%d\\ %Creset%s%Cblue\\ [%cn]" --decorate --numstat
 	# Copy all changes from an existing branch/PR onto the current branch as one squashed commit

@@ -2,6 +2,10 @@
 # Shared interactive bash configuration.
 # Sourced via a minimal stub in ~/.bashrc so distro ~/.bashrc stays nearly untouched.
 
+# Tells ~/.dotfiles/.bash_profile that ~/.bashrc has already been loaded (e.g. by ~/.profile)
+# shellcheck disable=SC2034
+_dotfiles_bashrc_loaded=1
+
 # If not running interactively, do nothing
 case $- in
     *i*) ;;
@@ -69,9 +73,11 @@ _dotfiles_bash_prompt() {
     local blue='\[\e[34m\]'
     local red='\[\e[31m\]'
 
-    local py_env git_str status_str title=""
-    py_env="$(_dotfiles_py_env)"
-    git_str="$(_dotfiles_git_info)"
+    # Branch and env names are untrusted: bash runs any $(...) it finds in PS1 itself. Keep them in
+    # variables that PS1 references by name, because expanded values are not evaluated again.
+    local status_str title=""
+    _dotfiles_ps1_py="$(_dotfiles_py_env)"
+    _dotfiles_ps1_git="$(_dotfiles_git_info)"
 
     if [ "${exit_code}" -eq 0 ]; then
         status_str="${green}√${reset}"
@@ -86,13 +92,9 @@ _dotfiles_bash_prompt() {
     esac
 
     PS1="${title}\n╭╴"
-    if [ -n "${py_env}" ]; then
-        PS1+="${cyan}${py_env}${reset}"
-    fi
+    PS1+="${cyan}\${_dotfiles_ps1_py}${reset}"
     PS1+="${green}\u@\h${reset} ${blue}\w${reset}"
-    if [ -n "${git_str}" ]; then
-        PS1+="${red}${git_str}${reset}"
-    fi
+    PS1+="${red}\${_dotfiles_ps1_git}${reset}"
     PS1+="\n╰╴${status_str} ${blue}\$ >${reset} "
 }
 

@@ -3,20 +3,18 @@
 
 (when (>= emacs-major-version 24)
   (require 'package)
-  (add-to-list 'package-archives '("melpa" . "http://melpa.org/packages/") t)
+  (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
 	(package-initialize)
 	)
 
 (setq-default tab-width 2)
 
 (setq load-path (cons (expand-file-name "~/") load-path))
-(setq load-path (append load-path (list "~/emacs_stuff")))
+(setq load-path (append load-path (list "~/.dotfiles/emacs_stuff")))
 
 (setq backup-directory-alist `(("." . "~/.emacs.d/.saves")))
 
-(setq temporary-file-directory "~/emacs_stuff/tmp")
-
-(add-to-list 'custom-theme-load-path "~/emacs_stuff/themes")
+(add-to-list 'custom-theme-load-path "~/.dotfiles/emacs_stuff/themes")
 
 ;;(setq load-path (cons (expand-file-name "/dir/with/cmake-mode") load-path))
 ;;(require 'cmake-mode)

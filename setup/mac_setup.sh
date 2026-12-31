@@ -21,16 +21,7 @@ install_mac_packages() {
     export HOMEBREW_NO_ENV_HINTS=1
     install_brew
 
-    local -a formulas_installed=()
-    local -a casks_installed=()
     local item
-    while IFS='' read -r item; do
-        [[ -n "${item}" ]] && formulas_installed+=("${item}")
-    done < <(brew list --formula)
-    while IFS='' read -r item; do
-        [[ -n "${item}" ]] && casks_installed+=("${item}")
-    done < <(brew list --cask)
-
     local -a formulas_to_install=(
         bash
         zsh-completions
@@ -59,7 +50,7 @@ install_mac_packages() {
 
     local formula
     for formula in "${formulas_to_install[@]}"; do
-        if [[ ! " ${formulas_installed[*]} " =~ [[:space:]]${formula}[[:space:]] ]]; then
+        if ! brew list --formula "${formula}" >/dev/null 2>&1; then
             color_print "${_C_BOLD}${_C_RED}" " +++ Installing formula: ${formula}"
             brew install "${formula}"
         else
@@ -69,7 +60,7 @@ install_mac_packages() {
 
     local cask
     for cask in "${casks_to_install[@]}"; do
-        if [[ ! " ${casks_installed[*]} " =~ [[:space:]]${cask}[[:space:]] ]]; then
+        if ! brew list --cask "${cask}" >/dev/null 2>&1; then
             color_print "${_C_BOLD}${_C_RED}" " +++ Installing cask: ${cask}"
             brew install --cask "${cask}"
         else
