@@ -178,10 +178,18 @@ install_python_tools() {
     fi
 
     if command -v uv >/dev/null 2>&1; then
-        local tool
+        local tool uv_tools
+        uv_tools="$(uv tool list 2>/dev/null || true)"
         for tool in ruff pre-commit; do
-            color_print "${_C_CYAN}" "Installing/updating uv tool: ${tool}"
-            uv tool install "${tool}" || color_print "${_C_YELLOW}" "Warning: failed to install ${tool} via uv."
+            if printf '%s\n' "${uv_tools}" | grep -qE "^${tool}[[:space:]]"; then
+                color_print "${_C_CYAN}" "Upgrading uv tool: ${tool}"
+                uv tool upgrade "${tool}" || color_print "${_C_YELLOW}" "Warning: failed to upgrade ${tool} via uv."
+            elif command -v "${tool}" >/dev/null 2>&1; then
+                echo "  ${tool} already installed at $(command -v "${tool}"). Skipping (use 'uv tool install --force ${tool}' to manage via uv)."
+            else
+                color_print "${_C_CYAN}" "Installing uv tool: ${tool}"
+                uv tool install "${tool}" || color_print "${_C_YELLOW}" "Warning: failed to install ${tool} via uv."
+            fi
         done
     else
         color_print "${_C_YELLOW}" "uv not found on PATH after install; skipping uv tool installs."
