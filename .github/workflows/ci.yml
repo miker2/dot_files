@@ -4,10 +4,14 @@ on:
   push:
     branches:
       - main
-      - update-setup
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

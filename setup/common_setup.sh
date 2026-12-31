@@ -245,13 +245,23 @@ install_oh_my_posh() {
         Linux)
             mkdir -p "${HOME}/.local/bin"
             if command -v curl >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
-                if curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "${HOME}/.local/bin"; then
-                    if [[ -x "${HOME}/.local/bin/oh-my-posh" ]] && ! "${HOME}/.local/bin/oh-my-posh" version >/dev/null 2>&1; then
-                        color_print "${_C_YELLOW}" "Warning: downloaded oh-my-posh binary cannot run on '${ARCH_TYPE}'; removing and falling back to native prompt."
-                        rm -f "${HOME}/.local/bin/oh-my-posh"
+                local omp_bin="${HOME}/.local/bin/oh-my-posh"
+                local attempt installed=false
+                for attempt in 1 2; do
+                    if curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "${HOME}/.local/bin" \
+                        && [[ -x "${omp_bin}" ]] \
+                        && "${omp_bin}" version >/dev/null 2>&1; then
+                        installed=true
+                        break
                     fi
-                else
-                    color_print "${_C_YELLOW}" "Warning: failed to install oh-my-posh (will fall back to native prompt)."
+                    rm -f "${omp_bin}"
+                    if [[ "${attempt}" -lt 2 ]]; then
+                        color_print "${_C_YELLOW}" "Oh My Posh install attempt ${attempt} failed; retrying..."
+                        sleep 2
+                    fi
+                done
+                if [[ "${installed}" != "true" ]]; then
+                    color_print "${_C_YELLOW}" "Warning: failed to install a working oh-my-posh binary on '${ARCH_TYPE}' (will fall back to native prompt)."
                 fi
             else
                 color_print "${_C_YELLOW}" "curl/unzip required for oh-my-posh installer; skipping (will fall back to native prompt)."
