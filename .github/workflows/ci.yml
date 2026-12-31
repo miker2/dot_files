@@ -44,7 +44,7 @@ jobs:
             shell/common.sh
 
       - name: Check zsh syntax
-        run: zsh -n .zshrc
+        run: zsh -n .zsh.custom
 
       - name: Validate Oh My Posh JSON config
         run: python3 -m json.tool oh-my-posh-config.omp.json >/dev/null
@@ -108,6 +108,7 @@ jobs:
           printf '[user]\n\tname = CI User\n\temail = ci@example.com\n[init]\n\tdefaultBranch = main\n' > "${TEST_HOME}/.gitconfig"
           printf '# local bashrc\nexport LOCAL_TEST_VAR=1\n' > "${TEST_HOME}/.bashrc"
           printf 'export LOCAL_BASH_CUSTOM_VAR=42\n' > "${TEST_HOME}/.bash.custom"
+          printf 'export LOCAL_ZSH_CUSTOM_VAR=99\n' > "${TEST_HOME}/.zsh.custom"
 
           echo "=== Run 1 ==="
           HOME="${TEST_HOME}" bash setup/linux_setup.sh --dotfiles-only </dev/null
@@ -153,6 +154,7 @@ jobs:
             _dotfiles_zsh_precmd
             [[ "${PROMPT}" == *"╰╴"* ]]
             test "$(VIRTUAL_ENV=/tmp/myproj/.venv _dotfiles_py_env)" = "(myproj) "
+            test "${LOCAL_ZSH_CUSTOM_VAR:-}" = "99"
             alias ll g2 >/dev/null
           ' </dev/null
 

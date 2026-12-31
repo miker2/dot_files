@@ -373,10 +373,10 @@ fi" "append"
     . \"${dotfiles_shell_expr}/.bash_profile\"
 fi" "append"
 
-    # ~/.zshrc (append so shared zsh config & prompt load cleanly while keeping local blocks intact)
+    # ~/.zshrc (minimal stub sourcing ~/.dotfiles/.zsh.custom so ~/.zshrc stays clean)
     ensure_managed_block "${HOME}/.zshrc" "${start_marker}" "${end_marker}" \
-        "if [ -f \"${dotfiles_shell_expr}/.zshrc\" ]; then
-    source \"${dotfiles_shell_expr}/.zshrc\"
+        "if [ -f \"${dotfiles_shell_expr}/.zsh.custom\" ]; then
+    source \"${dotfiles_shell_expr}/.zsh.custom\"
 fi" "append"
 
     # ~/.gitconfig (prepend so machine-local [user], [credential], [diff] below override shared defaults)

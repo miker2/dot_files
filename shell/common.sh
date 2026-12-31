@@ -1,6 +1,6 @@
 # shellcheck shell=sh
 # Shared shell configuration for both bash and zsh.
-# Sourced by ~/.dotfiles/.bash.custom and ~/.dotfiles/.zshrc.
+# Sourced by ~/.dotfiles/.bash.custom and ~/.dotfiles/.zsh.custom.
 
 export DOTFILES_DIR="${DOTFILES_DIR:-${HOME}/.dotfiles}"
 export EDITOR="${EDITOR:-vim}"

@@ -1,5 +1,5 @@
 # Shared interactive zsh configuration.
-# Sourced via stub from ~/.zshrc so machine-local overrides stay in ~/.zshrc.
+# Sourced via a minimal stub in ~/.zshrc so ~/.zshrc stays clean.
 
 # If not running interactively, do nothing
 [[ -o interactive ]] || return
@@ -70,3 +70,8 @@ else
     add-zsh-hook precmd _dotfiles_zsh_precmd
 fi
 unset _dotfiles_prompt_mode _dotfiles_omp_cfg
+
+# Load machine-local zsh customizations if present (keeps ~/.zshrc clean)
+if [[ -f "${HOME}/.zsh.custom" ]]; then
+    source "${HOME}/.zsh.custom"
+fi
