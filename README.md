@@ -8,7 +8,7 @@ Cross-platform dotfiles and machine setup automation for:
 ## Quick Start
 
 ```bash
-curl -fsSL -o /tmp/bootstrap.sh https://raw.githubusercontent.com/miker2/dot_files/refs/heads/update-setup/bootstrap.sh
+curl -fsSL -o /tmp/bootstrap.sh https://raw.githubusercontent.com/miker2/dot_files/refs/heads/main/bootstrap.sh
 bash /tmp/bootstrap.sh
 ```
 
@@ -24,7 +24,7 @@ Pass any of these flags to `bootstrap.sh`, `setup/mac_setup.sh`, or `setup/linux
 | `--with-conda` | Also install Miniforge3 (`uv` is installed by default) |
 | `--skip-docker` | Skip Docker installation on Linux |
 | `--skip-omp` | Skip Oh My Posh installation (use pure native 2-line prompt) |
-| `--branch <name>` | (`bootstrap.sh` only) Branch to clone/checkout (default: `update-setup`) |
+| `--branch <name>` | (`bootstrap.sh` only) Branch to clone/checkout (default: `main`) |
 
 Examples:
 

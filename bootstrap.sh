@@ -5,7 +5,7 @@ set -euo pipefail
 # Bootstrap script for setting up a new or existing machine using https://github.com/miker2/dot_files.
 
 REPO_URL="${DOTFILES_REPO_URL:-https://github.com/miker2/dot_files.git}"
-BRANCH="${DOTFILES_BRANCH:-update-setup}"
+BRANCH="${DOTFILES_BRANCH:-main}"
 DEST="${HOME}/.dotfiles"
 
 bootstrap_usage() {
@@ -13,7 +13,7 @@ bootstrap_usage() {
 Usage: bootstrap.sh [OPTIONS]
 
 Bootstrap options:
-  --branch <name>   Git branch to clone/checkout (default: update-setup)
+  --branch <name>   Git branch to clone/checkout (default: main)
   -h, --help        Show this help message
 
 Forwarded setup options:
