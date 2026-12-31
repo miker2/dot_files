@@ -1,3 +1,6 @@
+# Optional conda environment spec (used only if installing Miniforge via --with-conda).
+# Note: PyTorch is intentionally omitted here because PyPI wheels lack CUDA support on
+# NVIDIA Jetson (aarch64). Install torch per-project via uv or NVIDIA JetPack wheels.
 name: base
 channels:
   - conda-forge
@@ -11,7 +14,3 @@ dependencies:
   - scikit-learn
   - scipy
   - pip
-  - pip:
-    - torch
-    - torchvision
-    - torchaudio

@@ -1,8 +1,10 @@
-emacs-nox
+curl
 entr
-neofetch
+gh
 net-tools
 python3-pip
+shellcheck
 units
+unzip
 vim
 zsh

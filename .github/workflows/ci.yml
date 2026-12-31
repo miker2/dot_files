@@ -1,0 +1,249 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ShellCheck, Syntax & Edge Cases
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install lint dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck zsh
+
+      - name: Run ShellCheck on all scripts and shell configs
+        run: |
+          shellcheck -x --rcfile=setup/.shellcheckrc \
+            bootstrap.sh \
+            setup/colors.sh \
+            setup/common_setup.sh \
+            setup/mac_setup.sh \
+            setup/linux_setup.sh \
+            setup/mac_modify_system_settings.sh \
+            .bash.custom \
+            .bash_profile \
+            .bash_aliases \
+            shell/common.sh
+
+      - name: Check zsh syntax
+        run: zsh -n .zsh.custom
+
+      - name: Validate Oh My Posh JSON config
+        run: python3 -m json.tool oh-my-posh-config.omp.json >/dev/null
+
+      - name: Test colors.sh under unset, dumb, and non-interactive TERM
+        run: |
+          env -i PATH="${PATH}" bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_RED}" "unset TERM ok"'
+          TERM=dumb bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_GREEN}" "dumb TERM ok"'
+          bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_BLUE}" "piped ok"' | grep -q "piped ok"
+
+      - name: Test CLI --help flags
+        run: |
+          bash bootstrap.sh --help >/dev/null
+          bash setup/mac_setup.sh --help >/dev/null
+          bash setup/linux_setup.sh --help >/dev/null
+
+  test-linux:
+    name: Linux Smoke Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04      # x86_64 (runner EOL Apr 2027)
+          - ubuntu-24.04      # x86_64
+          - ubuntu-26.04      # x86_64 (ThinkPad)
+          - ubuntu-22.04-arm  # aarch64 (michael-jetson-nano, L4T R36.5.0; runner EOL Apr 2027)
+          - ubuntu-24.04-arm  # aarch64 (jetson-agx, L4T R39.2.0 / JetPack 7.2)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tmux unzip zsh
+
+      - name: Verify apt dependency lists exist in apt-cache
+        run: |
+          missing=0
+          for f in setup/dependencies/*.txt; do
+            echo "Checking ${f}..."
+            while IFS='' read -r pkg; do
+              [[ -z "${pkg}" || "${pkg}" == \#* ]] && continue
+              if ! apt-cache show "${pkg}" >/dev/null 2>&1; then
+                echo "::error::Package '${pkg}' in ${f} not found in apt-cache on ${{ matrix.os }}"
+                missing=1
+              fi
+            done < "${f}"
+          done
+          exit "${missing}"
+
+      - name: Test linux_setup.sh --dotfiles-only, migration, idempotency, git & tmux
+        run: |
+          set -euo pipefail
+          TEST_HOME="$(mktemp -d)"
+          trap 'rm -rf "${TEST_HOME}"' EXIT
+          ln -s "${GITHUB_WORKSPACE}" "${TEST_HOME}/.dotfiles"
+
+          printf 'source-file ~/dot_files/.tmux.conf\nset -g mouse on\n' > "${TEST_HOME}/.tmux.conf"
+          printf '[user]\n\tname = CI User\n\temail = ci@example.com\n[init]\n\tdefaultBranch = main\n' > "${TEST_HOME}/.gitconfig"
+          printf '# local bashrc\nexport LOCAL_TEST_VAR=1\n' > "${TEST_HOME}/.bashrc"
+          printf 'export LOCAL_BASH_CUSTOM_VAR=42\n' > "${TEST_HOME}/.bash.custom"
+          printf 'export LOCAL_ZSH_CUSTOM_VAR=99\n' > "${TEST_HOME}/.zsh.custom"
+
+          echo "=== Run 1 ==="
+          HOME="${TEST_HOME}" bash setup/linux_setup.sh --dotfiles-only </dev/null
+
+          echo "=== Run 2 (must be idempotent) ==="
+          run2_out="$(HOME="${TEST_HOME}" bash setup/linux_setup.sh --dotfiles-only </dev/null)"
+          printf '%s\n' "${run2_out}"
+          if printf '%s\n' "${run2_out}" | grep -q "Updated:"; then
+            echo "::error::Second run modified files (not idempotent)"
+            exit 1
+          fi
+
+          echo "=== Verify git include + local overrides ==="
+          test "$(HOME="${TEST_HOME}" git config --global --includes user.name)" = "CI User"
+          test "$(HOME="${TEST_HOME}" git config --global --includes init.defaultBranch)" = "main"
+          test "$(HOME="${TEST_HOME}" git config --global --includes alias.st)" = "status"
+
+          echo "=== Verify tmux migration and config parsing ==="
+          grep -Fq "source-file ~/.dotfiles/.tmux.conf" "${TEST_HOME}/.tmux.conf"
+          grep -Fq "set -g mouse on" "${TEST_HOME}/.tmux.conf"
+          if grep -Fq "dot_files/.tmux.conf" "${TEST_HOME}/.tmux.conf"; then
+            echo "::error::Legacy dot_files path was not migrated from ~/.tmux.conf"
+            exit 1
+          fi
+          HOME="${TEST_HOME}" tmux -L ci-test -f "${TEST_HOME}/.tmux.conf" start-server \; kill-server
+
+          echo "=== Verify bash & zsh native and none prompt modes ==="
+          DOTFILES_PROMPT=native HOME="${TEST_HOME}" bash -ic '
+            cd "${HOME}/.dotfiles"
+            _dotfiles_bash_prompt
+            [[ "${PS1}" == *"╭╴"* && "${PS1}" == *"╰╴"* ]]
+            test "$(VIRTUAL_ENV=/tmp/myproj/.venv _dotfiles_py_env)" = "(myproj) "
+            test "${LOCAL_BASH_CUSTOM_VAR:-}" = "42"
+            alias ll g2 >/dev/null
+          ' </dev/null
+
+          DOTFILES_PROMPT=none HOME="${TEST_HOME}" bash -ic '
+            [[ "${PROMPT_COMMAND:-}" != *"_dotfiles_bash_prompt"* ]]
+          ' </dev/null
+
+          DOTFILES_PROMPT=native HOME="${TEST_HOME}" zsh -ic '
+            cd "${HOME}/.dotfiles"
+            _dotfiles_zsh_precmd
+            [[ "${PROMPT}" == *"╰╴"* ]]
+            test "$(VIRTUAL_ENV=/tmp/myproj/.venv _dotfiles_py_env)" = "(myproj) "
+            test "${LOCAL_ZSH_CUSTOM_VAR:-}" = "99"
+            alias ll g2 >/dev/null
+          ' </dev/null
+
+          DOTFILES_PROMPT=none HOME="${TEST_HOME}" zsh -ic '
+            [[ "${precmd_functions[*]}" != *"_dotfiles_zsh_precmd"* ]]
+          ' </dev/null
+
+      - name: Test Jetson Docker guard
+        run: |
+          set -euo pipefail
+          out="$(bash -euo pipefail -c '
+            source setup/common_setup.sh
+            detect_platform
+            IS_JETSON=true
+            eval "$(sed -n "/^ensure_docker_group()/,/^}/p; /^install_docker()/,/^}/p" setup/linux_setup.sh)"
+            install_docker
+          ')"
+          printf '%s\n' "${out}"
+          printf '%s\n' "${out}" | grep -q "Jetson detected: preserving JetPack"
+
+      - name: Test Oh My Posh installer and config rendering
+        run: |
+          set -euo pipefail
+          TEST_HOME="$(mktemp -d)"
+          trap 'rm -rf "${TEST_HOME}"' EXIT
+          HOME="${TEST_HOME}" bash -euo pipefail -c '
+            source setup/common_setup.sh
+            detect_platform
+            install_oh_my_posh
+          '
+          OMP_BIN="$(PATH="${TEST_HOME}/.local/bin:${PATH}" command -v oh-my-posh)"
+          "${OMP_BIN}" version
+          rendered="$("${OMP_BIN}" print primary --config oh-my-posh-config.omp.json)"
+          printf '%s\n' "${rendered}"
+          printf '%s\n' "${rendered}" | grep -q "╭╴"
+          printf '%s\n' "${rendered}" | grep -q "╰╴"
+
+  test-macos:
+    name: macOS Smoke Tests
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Ensure tmux is available
+        run: command -v tmux >/dev/null 2>&1 || brew install tmux
+
+      - name: Test mac_setup.sh --dotfiles-only, migration, idempotency, git, tmux & shells
+        run: |
+          set -euo pipefail
+          TEST_HOME="$(mktemp -d)"
+          trap 'rm -rf "${TEST_HOME}"' EXIT
+          ln -s "${GITHUB_WORKSPACE}" "${TEST_HOME}/.dotfiles"
+
+          printf 'source-file ~/repos/computer_setup/.tmux.conf\nset -g mouse on\n' > "${TEST_HOME}/.tmux.conf"
+          printf '[user]\n\tname = CI Mac User\n\temail = ci@example.com\n[diff]\n\ttool = bc\n' > "${TEST_HOME}/.gitconfig"
+
+          echo "=== Run 1 ==="
+          HOME="${TEST_HOME}" bash setup/mac_setup.sh --dotfiles-only </dev/null
+
+          echo "=== Run 2 (must be idempotent) ==="
+          run2_out="$(HOME="${TEST_HOME}" bash setup/mac_setup.sh --dotfiles-only </dev/null)"
+          printf '%s\n' "${run2_out}"
+          if printf '%s\n' "${run2_out}" | grep -q "Updated:"; then
+            echo "::error::Second run modified files (not idempotent)"
+            exit 1
+          fi
+
+          echo "=== Verify git include + local overrides ==="
+          test "$(HOME="${TEST_HOME}" git config --global --includes user.name)" = "CI Mac User"
+          test "$(HOME="${TEST_HOME}" git config --global --includes diff.tool)" = "bc"
+          test "$(HOME="${TEST_HOME}" git config --global --includes alias.st)" = "status"
+
+          echo "=== Verify tmux migration and config parsing ==="
+          grep -Fq "source-file ~/.dotfiles/.tmux.conf" "${TEST_HOME}/.tmux.conf"
+          grep -Fq "set -g mouse on" "${TEST_HOME}/.tmux.conf"
+          HOME="${TEST_HOME}" tmux -L ci-test -f "${TEST_HOME}/.tmux.conf" start-server \; kill-server
+
+          echo "=== Verify zsh and stock macOS bash 3.2 ==="
+          DOTFILES_PROMPT=native HOME="${TEST_HOME}" zsh -ic '
+            cd "${HOME}/.dotfiles"
+            _dotfiles_zsh_precmd
+            [[ "${PROMPT}" == *"╰╴"* ]]
+            alias ll g2 >/dev/null
+          ' </dev/null
+
+          DOTFILES_PROMPT=native HOME="${TEST_HOME}" /bin/bash -ic '
+            cd "${HOME}/.dotfiles"
+            _dotfiles_bash_prompt
+            [[ "${PS1}" == *"╭╴"* && "${PS1}" == *"╰╴"* ]]
+            alias ll g2 >/dev/null
+          ' </dev/null
