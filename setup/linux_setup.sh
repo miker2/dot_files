@@ -172,8 +172,9 @@ main() {
             install_docker
         fi
         install_python_tools
+        install_oh_my_posh
     else
-        color_print "${_C_CYAN}" "--dotfiles-only set: skipping apt, Docker, and Python installs."
+        color_print "${_C_CYAN}" "--dotfiles-only set: skipping apt, Docker, Python, and Oh My Posh installs."
     fi
 
     install_dotfiles

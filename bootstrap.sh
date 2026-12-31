@@ -20,6 +20,7 @@ Forwarded setup options:
   --dotfiles-only   Skip OS package/tool installs; only configure git and dotfile stubs
   --with-conda      Also install Miniforge3 (uv is installed by default)
   --skip-docker     Skip Docker installation on Linux
+  --skip-omp        Skip Oh My Posh prompt binary installation (use pure native prompt)
 EOF
 }
 

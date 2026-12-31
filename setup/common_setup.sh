@@ -15,6 +15,7 @@ source "${REPO_ROOT}/setup/colors.sh"
 WITH_CONDA="${WITH_CONDA:-false}"
 DOTFILES_ONLY="${DOTFILES_ONLY:-false}"
 SKIP_DOCKER="${SKIP_DOCKER:-false}"
+SKIP_OMP="${SKIP_OMP:-false}"
 
 # Platform variables (populated by detect_platform)
 OS_TYPE=""
@@ -32,6 +33,7 @@ Options:
   --dotfiles-only   Skip OS package and tool installs; only configure git and dotfile stubs
   --with-conda      Also install Miniforge3 (skipped by default; uv is installed by default)
   --skip-docker     Skip Docker installation on Linux
+  --skip-omp        Skip Oh My Posh prompt binary installation (use pure native prompt)
   -h, --help        Show this help message
 EOF
 }
@@ -49,6 +51,10 @@ parse_setup_args() {
                 ;;
             --skip-docker)
                 SKIP_DOCKER=true
+                shift
+                ;;
+            --skip-omp)
+                SKIP_OMP=true
                 shift
                 ;;
             -h|--help)
@@ -199,6 +205,41 @@ install_python_tools() {
     else
         echo "  Skipping Miniforge/conda (pass --with-conda to install)."
     fi
+}
+
+install_oh_my_posh() {
+    if [[ "${SKIP_OMP}" == "true" ]]; then
+        color_print "${_C_CYAN}" "--skip-omp set: skipping Oh My Posh (pure native prompt will be used)."
+        return 0
+    fi
+
+    if command -v oh-my-posh >/dev/null 2>&1 || [[ -x "${HOME}/.local/bin/oh-my-posh" ]]; then
+        color_print "${_C_CYAN}" "Oh My Posh already installed. Skipping."
+        return 0
+    fi
+
+    color_print "${_C_CYAN}" "Installing Oh My Posh..."
+    case "${OS_TYPE}" in
+        Darwin)
+            if command -v brew >/dev/null 2>&1; then
+                brew install oh-my-posh || color_print "${_C_YELLOW}" "Warning: failed to install oh-my-posh via brew (will fall back to native prompt)."
+            else
+                color_print "${_C_YELLOW}" "Homebrew not found; skipping oh-my-posh (will fall back to native prompt)."
+            fi
+            ;;
+        Linux)
+            mkdir -p "${HOME}/.local/bin"
+            if command -v curl >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
+                curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "${HOME}/.local/bin" \
+                    || color_print "${_C_YELLOW}" "Warning: failed to install oh-my-posh (will fall back to native prompt)."
+            else
+                color_print "${_C_YELLOW}" "curl/unzip required for oh-my-posh installer; skipping (will fall back to native prompt)."
+            fi
+            ;;
+        *)
+            color_print "${_C_YELLOW}" "Unsupported OS '${OS_TYPE}' for oh-my-posh installer; skipping."
+            ;;
+    esac
 }
 
 # Idempotently insert or replace a marker-delimited managed block in a target file.

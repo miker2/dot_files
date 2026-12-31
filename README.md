@@ -20,9 +20,10 @@ Pass any of these flags to `bootstrap.sh`, `setup/mac_setup.sh`, or `setup/linux
 
 | Flag | Description |
 | :--- | :--- |
-| `--dotfiles-only` | Skip OS packages, Docker, and Python installs; only configure git and dotfile stubs |
+| `--dotfiles-only` | Skip OS packages, Docker, Python, and Oh My Posh installs; only configure git and dotfile stubs |
 | `--with-conda` | Also install Miniforge3 (`uv` is installed by default) |
 | `--skip-docker` | Skip Docker installation on Linux |
+| `--skip-omp` | Skip Oh My Posh installation (use pure native 2-line prompt) |
 | `--branch <name>` | (`bootstrap.sh` only) Branch to clone/checkout (default: `update-setup`) |
 
 Examples:
@@ -50,10 +51,16 @@ This keeps machine-specific settings (work vs. personal git `[user]`/credential 
 
 ## Shell & Prompt
 
-Both **bash** (default on Linux) and **zsh** (default on macOS) are supported with a shared [shell/common.sh](shell/common.sh) and matching 2-line prompts:
+Both **bash** (default on Linux) and **zsh** (default on macOS) are supported with a shared [shell/common.sh](shell/common.sh) and matching 2-line `╭╴` / `╰╴` prompts:
 
-- **Default:** Pure native 2-line `╭╴` / `╰╴` prompt (no extra binaries required) showing active `uv`/venv and conda environments, `user@host`, path, git branch + dirty state (`*` unstaged, `+` staged), and exit status (`√` / `✗<code>`).
-- **Oh My Posh:** If `oh-my-posh` is installed, it automatically initializes with `~/.dotfiles/oh-my-posh-config.omp.json`. Override per machine by setting `export DOTFILES_PROMPT=native` (or `omp` / `auto`) in `~/.bashrc` or `~/.zshrc` before the dotfiles block.
+- **Oh My Posh (default on full setup):** Full setup installs `oh-my-posh` (via Homebrew on macOS and `ohmyposh.dev/install.sh` into `~/.local/bin` on Linux `x86_64`/`aarch64`) and initializes it with `~/.dotfiles/oh-my-posh-config.omp.json`.
+- **Pure native fallback:** If `oh-my-posh` is not installed (or `--skip-omp` is used), both bash and zsh automatically fall back to a matching zero-dependency native 2-line prompt showing active `uv`/venv and conda environments, `user@host`, path, git branch + dirty state (`*` unstaged, `+` staged), and exit status (`√` / `✗<code>`).
+- **Per-machine override:** Set `export DOTFILES_PROMPT=auto|omp|native|none` in `~/.bashrc` or `~/.zshrc` before the `# >>> dotfiles >>>` block (`none` skips dotfiles prompt setup completely).
+
+### Migrating a Machine off Oh My Zsh / Powerlevel10k
+
+1. Install Oh My Posh (`brew install oh-my-posh` on macOS) and run `bash ~/.dotfiles/setup/mac_setup.sh --dotfiles-only`.
+2. Remove the `p10k-instant-prompt`, `oh-my-zsh.sh`, `powerlevel10k.zsh-theme`, and `~/.p10k.zsh` lines from local `~/.zshrc` (keep machine-specific blocks like `conda`, `nvm`, work exports).
 
 ## NVIDIA Jetson Notes
 

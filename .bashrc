@@ -46,8 +46,9 @@ fi
 # --- Prompt setup ---
 # DOTFILES_PROMPT controls prompt selection:
 #   auto   (default): use oh-my-posh if installed, otherwise pure native 2-line prompt
-#   native          : always use pure native 2-line prompt
 #   omp             : use oh-my-posh (falls back to native if missing)
+#   native          : always use pure native 2-line prompt
+#   none            : skip dotfiles prompt setup (keep machine-local prompt)
 _dotfiles_git_info() {
     local branch dirty=""
     branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)" || return 0
@@ -98,7 +99,9 @@ _dotfiles_bash_prompt() {
 _dotfiles_prompt_mode="${DOTFILES_PROMPT:-auto}"
 _dotfiles_omp_cfg="${DOTFILES_DIR}/oh-my-posh-config.omp.json"
 
-if [[ "${_dotfiles_prompt_mode}" != "native" ]] \
+if [[ "${_dotfiles_prompt_mode}" == "none" ]]; then
+    :
+elif [[ "${_dotfiles_prompt_mode}" != "native" ]] \
     && command -v oh-my-posh >/dev/null 2>&1 \
     && [[ -f "${_dotfiles_omp_cfg}" ]]; then
     eval "$(oh-my-posh init bash --config "${_dotfiles_omp_cfg}")"

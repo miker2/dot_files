@@ -106,8 +106,9 @@ main() {
     if [[ "${DOTFILES_ONLY}" != "true" ]]; then
         install_mac_packages
         install_python_tools
+        install_oh_my_posh
     else
-        color_print "${_C_CYAN}" "--dotfiles-only set: skipping Homebrew, system settings, and Python installs."
+        color_print "${_C_CYAN}" "--dotfiles-only set: skipping Homebrew, system settings, Python, and Oh My Posh installs."
     fi
 
     install_dotfiles
