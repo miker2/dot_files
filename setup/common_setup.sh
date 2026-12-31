@@ -168,10 +168,15 @@ install_python_tools() {
     if ! command -v uv >/dev/null 2>&1; then
         if [[ -x "${HOME}/.local/bin/uv" ]]; then
             export PATH="${HOME}/.local/bin:${PATH}"
+        elif [[ "${ARCH_TYPE}" == armv6* || "${ARCH_TYPE}" == i386 || "${ARCH_TYPE}" == i686 ]]; then
+            color_print "${_C_YELLOW}" "Skipping uv on unsupported architecture '${ARCH_TYPE}' (use system python3)."
         else
             color_print "${_C_CYAN}" "Installing uv..."
-            curl -LsSf https://astral.sh/uv/install.sh | sh
-            export PATH="${HOME}/.local/bin:${PATH}"
+            if curl -LsSf https://astral.sh/uv/install.sh | sh; then
+                export PATH="${HOME}/.local/bin:${PATH}"
+            else
+                color_print "${_C_YELLOW}" "Warning: uv installation failed; continuing without uv."
+            fi
         fi
     else
         echo "  uv already installed: $(uv --version)"
@@ -192,7 +197,7 @@ install_python_tools() {
             fi
         done
     else
-        color_print "${_C_YELLOW}" "uv not found on PATH after install; skipping uv tool installs."
+        echo "  uv not available; skipping uv tool installs."
     fi
 
     if [[ "${IS_JETSON}" == "true" ]]; then
@@ -202,6 +207,8 @@ install_python_tools() {
     if [[ "${WITH_CONDA}" == "true" ]]; then
         if command -v conda >/dev/null 2>&1 || [[ -d "${HOME}/miniforge3" ]] || [[ -d "${HOME}/miniconda3" ]] || [[ -d /opt/miniconda3 ]]; then
             color_print "${_C_CYAN}" "conda/miniforge already installed. Skipping."
+        elif [[ "${ARCH_TYPE}" != "x86_64" && "${ARCH_TYPE}" != "aarch64" && "${ARCH_TYPE}" != "arm64" ]]; then
+            color_print "${_C_YELLOW}" "Miniforge3 does not publish installers for '${ARCH_TYPE}'; skipping."
         else
             color_print "${_C_CYAN}" "Installing Miniforge3 (--with-conda requested)..."
             local miniforge_installer="/tmp/miniforge.sh"
@@ -238,8 +245,14 @@ install_oh_my_posh() {
         Linux)
             mkdir -p "${HOME}/.local/bin"
             if command -v curl >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
-                curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "${HOME}/.local/bin" \
-                    || color_print "${_C_YELLOW}" "Warning: failed to install oh-my-posh (will fall back to native prompt)."
+                if curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "${HOME}/.local/bin"; then
+                    if [[ -x "${HOME}/.local/bin/oh-my-posh" ]] && ! "${HOME}/.local/bin/oh-my-posh" version >/dev/null 2>&1; then
+                        color_print "${_C_YELLOW}" "Warning: downloaded oh-my-posh binary cannot run on '${ARCH_TYPE}'; removing and falling back to native prompt."
+                        rm -f "${HOME}/.local/bin/oh-my-posh"
+                    fi
+                else
+                    color_print "${_C_YELLOW}" "Warning: failed to install oh-my-posh (will fall back to native prompt)."
+                fi
             else
                 color_print "${_C_YELLOW}" "curl/unzip required for oh-my-posh installer; skipping (will fall back to native prompt)."
             fi
