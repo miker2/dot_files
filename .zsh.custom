@@ -7,7 +7,9 @@
 source "${DOTFILES_DIR:-${HOME}/.dotfiles}/shell/common.sh"
 
 # History options
-HISTSIZE=100000
+# (only macOS sets HISTFILE system-wide; HISTSIZE must be >= SAVEHIST or it caps what is saved)
+HISTFILE="${HISTFILE:-${HOME}/.zsh_history}"
+HISTSIZE=200000
 SAVEHIST=200000
 setopt SHARE_HISTORY
 setopt HIST_IGNORE_DUPS
@@ -49,7 +51,6 @@ elif [[ "${_dotfiles_prompt_mode}" != "native" ]] \
     && [[ -f "${_dotfiles_omp_cfg}" ]]; then
     eval "$(oh-my-posh init zsh --config "${_dotfiles_omp_cfg}")"
 else
-    setopt promptsubst
     autoload -Uz vcs_info add-zsh-hook
     zstyle ':vcs_info:*' enable git
     zstyle ':vcs_info:git*' check-for-changes true
@@ -60,11 +61,14 @@ else
 
     _dotfiles_zsh_precmd() {
         vcs_info
+        # Branch and env names are untrusted: with promptsubst, print -P would run any $(...) in them
+        setopt localoptions nopromptsubst
         local py_env
         py_env="$(_dotfiles_py_env)"
+        py_env="${py_env//\%/%%}"
         print
-        print -rP $'\U256D\U2574'"%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f${vcs_info_msg_0_}"
-        PROMPT=$'\U2570\U2574'"%(?.%F{green}√%f.%F{red}✗%?%f) %F{blue}%# >%f "
+        print -rP "╭╴%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f${vcs_info_msg_0_}"
+        PROMPT="╰╴%(?.%F{green}√%f.%F{red}✗%?%f) %F{blue}%# >%f "
     }
 
     add-zsh-hook precmd _dotfiles_zsh_precmd

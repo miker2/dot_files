@@ -49,6 +49,7 @@ install_brew_bootstrap() {
 
 _bootstrap_main() {
     local -a forward_args=()
+    local dotfiles_only=false
 
     while [[ $# -gt 0 ]]; do
         case "${1}" in
@@ -63,6 +64,11 @@ _bootstrap_main() {
             -h|--help)
                 bootstrap_usage
                 exit 0
+                ;;
+            --dotfiles-only)
+                dotfiles_only=true
+                forward_args+=("${1}")
+                shift
                 ;;
             *)
                 forward_args+=("${1}")
@@ -85,9 +91,13 @@ _bootstrap_main() {
             ;;
         Darwin)
             setup_file="mac_setup.sh"
-            install_brew_bootstrap
-            if ! command -v git >/dev/null 2>&1; then
-                brew install git
+            if [[ "${dotfiles_only}" != "true" ]]; then
+                install_brew_bootstrap
+            fi
+            # /usr/bin/git always exists on macOS but fails until the Command Line Tools are installed
+            if ! git --version >/dev/null 2>&1; then
+                echo "git is not available. Run 'xcode-select --install', then re-run this script." >&2
+                exit 1
             fi
             ;;
         *)

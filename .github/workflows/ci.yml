@@ -41,7 +41,8 @@ jobs:
             .bash.custom \
             .bash_profile \
             .bash_aliases \
-            shell/common.sh
+            shell/common.sh \
+            tests/regressions.sh
 
       - name: Check zsh syntax
         run: zsh -n .zsh.custom
@@ -80,7 +81,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl tmux unzip zsh
+          sudo apt-get install -y curl emacs-nox tmux unzip zsh
 
       - name: Verify apt dependency lists exist in apt-cache
         run: |
@@ -161,6 +162,9 @@ jobs:
           DOTFILES_PROMPT=none HOME="${TEST_HOME}" zsh -ic '
             [[ "${precmd_functions[*]}" != *"_dotfiles_zsh_precmd"* ]]
           ' </dev/null
+
+      - name: Regression tests
+        run: bash tests/regressions.sh
 
       - name: Test Jetson Docker guard
         run: |
@@ -247,3 +251,28 @@ jobs:
             [[ "${PS1}" == *"╭╴"* && "${PS1}" == *"╰╴"* ]]
             alias ll g2 >/dev/null
           ' </dev/null
+
+      - name: Regression tests (stock bash 3.2)
+        run: /bin/bash tests/regressions.sh
+
+  full-install-macos:
+    name: macOS Full Install
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run full setup
+        run: |
+          ln -s "${GITHUB_WORKSPACE}" "${HOME}/.dotfiles"
+          /bin/bash setup/mac_setup.sh </dev/null
+
+      - name: Verify installed tools and prompt
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv)"
+          export PATH="${HOME}/.local/bin:${PATH}"
+          for tool in bat fzf tmux gh shellcheck uv ruff pre-commit oh-my-posh; do
+            command -v "${tool}"
+          done
+          zsh -ic 'alias ll' </dev/null

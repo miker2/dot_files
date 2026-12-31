@@ -285,10 +285,19 @@ ensure_managed_block() {
     mkdir -p "$(dirname "${target_file}")"
     [[ -f "${target_file}" ]] || : > "${target_file}"
 
+    # Only rewrite a well-formed file: no markers, or exactly one start followed by one end.
+    # Anything else (a missing, repeated or reversed marker) could make us drop local content.
+    local markers
+    markers="$(grep -Fx -e "${start_marker}" -e "${end_marker}" "${target_file}" || true)"
+    if [[ -n "${markers}" && "${markers}" != "${start_marker}"$'\n'"${end_marker}" ]]; then
+        color_print "${_C_RED}" "  Skipped: ${target_file} has damaged dotfiles markers; fix or remove them and re-run."
+        return 0
+    fi
+
     local tmp_file
     tmp_file="$(mktemp)"
 
-    if grep -Fqx "${start_marker}" "${target_file}" && grep -Fqx "${end_marker}" "${target_file}"; then
+    if [[ -n "${markers}" ]]; then
         local in_block=0
         local line
         while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -346,14 +355,10 @@ _migrate_legacy_tmux_conf() {
 
 install_dotfiles() {
     local dotfiles_dir="${HOME}/.dotfiles"
-    # shellcheck disable=SC2088
-    local dotfiles_tilde="~/.dotfiles"
-    local dotfiles_shell_expr="\${HOME}/.dotfiles"
+    # The shared configs refer to each other via ~/.dotfiles, so it must exist
     if [[ ! -d "${dotfiles_dir}" ]]; then
-        dotfiles_dir="${REPO_ROOT}"
-        dotfiles_tilde="${REPO_ROOT}"
-        dotfiles_shell_expr="${REPO_ROOT}"
-        color_print "${_C_YELLOW}" "Warning: ${HOME}/.dotfiles not found; referencing ${dotfiles_dir} in stubs."
+        color_print "${_C_YELLOW}" "${dotfiles_dir} not found; linking it to ${REPO_ROOT}."
+        ln -s "${REPO_ROOT}" "${dotfiles_dir}"
     fi
 
     color_print "${_C_CYAN}" "Installing source/include stubs pointing to ${dotfiles_dir}..."
@@ -363,29 +368,41 @@ install_dotfiles() {
 
     # ~/.bashrc (minimal stub sourcing ~/.dotfiles/.bash.custom so distro ~/.bashrc stays clean)
     ensure_managed_block "${HOME}/.bashrc" "${start_marker}" "${end_marker}" \
-        "if [ -f \"${dotfiles_shell_expr}/.bash.custom\" ]; then
-    . \"${dotfiles_shell_expr}/.bash.custom\"
+        "if [ -f \"\${HOME}/.dotfiles/.bash.custom\" ]; then
+    . \"\${HOME}/.dotfiles/.bash.custom\"
 fi" "append"
 
     # ~/.bash_profile (ensure login bash shells load ~/.bashrc)
     ensure_managed_block "${HOME}/.bash_profile" "${start_marker}" "${end_marker}" \
-        "if [ -f \"${dotfiles_shell_expr}/.bash_profile\" ]; then
-    . \"${dotfiles_shell_expr}/.bash_profile\"
+        "if [ -f \"\${HOME}/.dotfiles/.bash_profile\" ]; then
+    . \"\${HOME}/.dotfiles/.bash_profile\"
 fi" "append"
 
     # ~/.zshrc (minimal stub sourcing ~/.dotfiles/.zsh.custom so ~/.zshrc stays clean)
     ensure_managed_block "${HOME}/.zshrc" "${start_marker}" "${end_marker}" \
-        "if [ -f \"${dotfiles_shell_expr}/.zsh.custom\" ]; then
-    source \"${dotfiles_shell_expr}/.zsh.custom\"
+        "if [ -f \"\${HOME}/.dotfiles/.zsh.custom\" ]; then
+    source \"\${HOME}/.dotfiles/.zsh.custom\"
 fi" "append"
 
     # ~/.gitconfig (prepend so machine-local [user], [credential], [diff] below override shared defaults)
     ensure_managed_block "${HOME}/.gitconfig" "${start_marker}" "${end_marker}" \
         "[include]
-	path = ${dotfiles_tilde}/.gitconfig" "prepend"
+	path = ~/.dotfiles/.gitconfig" "prepend"
 
     # ~/.tmux.conf (prepend so machine-local tmux overrides below take precedence)
     _migrate_legacy_tmux_conf
     ensure_managed_block "${HOME}/.tmux.conf" "${start_marker}" "${end_marker}" \
-        "source-file ${dotfiles_tilde}/.tmux.conf" "prepend"
+        "source-file ~/.dotfiles/.tmux.conf" "prepend"
+
+    # Emacs reads only the first init file it finds, so add to an existing one rather than shadow it
+    local emacs_init="${HOME}/.emacs"
+    local candidate
+    for candidate in "${HOME}/.emacs" "${HOME}/.emacs.el" "${HOME}/.emacs.d/init.el" "${HOME}/.config/emacs/init.el"; do
+        if [[ -f "${candidate}" ]]; then
+            emacs_init="${candidate}"
+            break
+        fi
+    done
+    ensure_managed_block "${emacs_init}" ";; ${start_marker}" ";; ${end_marker}" \
+        '(load "~/.dotfiles/.emacs")' "prepend"
 }
