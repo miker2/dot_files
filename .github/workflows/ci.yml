@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  # The only check that branch protection needs to require. List every other job in "needs".
+  # The only check that branch protection needs to require. The lint job checks that "needs" lists every other job.
   all-passed:
     name: All CI Jobs Passed
     runs-on: ubuntu-latest
@@ -61,6 +61,16 @@ jobs:
             shell/common.sh \
             tests/regressions.sh \
             tests/prompt_parity.sh
+
+      - name: Check that "All CI Jobs Passed" waits for every job
+        run: |
+          python3 - <<'EOF'
+          import sys, yaml
+          jobs = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]
+          missing = set(jobs) - set(jobs["all-passed"]["needs"]) - {"all-passed"}
+          if missing:
+              sys.exit(f"::error::Add to the needs list of all-passed: {', '.join(sorted(missing))}")
+          EOF
 
       - name: Check zsh syntax
         run: zsh -n .zsh.custom
