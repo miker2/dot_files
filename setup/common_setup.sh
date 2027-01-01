@@ -203,6 +203,38 @@ install_python_tools() {
     fi
 }
 
+# Linux only; macOS gets the same font from setup/Brewfile.
+install_nerd_font() {
+    if [[ "${IS_JETSON}" == "true" || "$(getconf LONG_BIT)" == "32" ]]; then
+        echo "  Skipping Nerd Font on Jetson and 32-bit devices."
+        return 0
+    fi
+
+    local font_dir="${HOME}/.local/share/fonts"
+    if [[ -n "$(find "${font_dir}" -name 'RobotoMonoNerdFont*-Regular.ttf' 2>/dev/null)" ]]; then
+        color_print "${_C_CYAN}" "RobotoMono Nerd Font already installed. Skipping."
+        return 0
+    fi
+
+    color_print "${_C_CYAN}" "Installing RobotoMono Nerd Font..."
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    if curl -fsSL -o "${tmp_dir}/font.zip" \
+        https://github.com/ryanoasis/nerd-fonts/releases/latest/download/RobotoMono.zip \
+        && mkdir -p "${font_dir}/RobotoMonoNerdFont" \
+        && unzip -qo "${tmp_dir}/font.zip" '*Font-Regular.ttf' '*Font-Bold.ttf' '*Font-Italic.ttf' '*Font-BoldItalic.ttf' \
+            '*FontMono-Regular.ttf' '*FontMono-Bold.ttf' '*FontMono-Italic.ttf' '*FontMono-BoldItalic.ttf' \
+            -d "${font_dir}/RobotoMonoNerdFont"; then
+        if command -v fc-cache >/dev/null 2>&1; then
+            fc-cache -f "${font_dir}" || true
+        fi
+        color_print "${_C_GREEN}" "  Installed. Select 'RobotoMono Nerd Font' in your terminal's settings to see prompt icons."
+    else
+        color_print "${_C_YELLOW}" "Warning: failed to install RobotoMono Nerd Font; continuing without it."
+    fi
+    rm -rf "${tmp_dir}"
+}
+
 install_oh_my_posh() {
     if [[ "${SKIP_OMP}" == "true" ]]; then
         color_print "${_C_CYAN}" "--skip-omp set: skipping Oh My Posh (pure native prompt will be used)."

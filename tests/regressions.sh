@@ -326,6 +326,23 @@ dotfiles_only_skips_brew() {
 }
 check "bootstrap --dotfiles-only does not install Homebrew" dotfiles_only_skips_brew
 
+# --- Nerd Font ---
+font_install_follows_device() {
+    local home="${WORK}/font" stubs="${WORK}/font-stubs" bits jetson calls
+    mkdir -p "${home}" "${stubs}"
+    printf '#!/bin/sh\necho "${TEST_BITS}"\n' > "${stubs}/getconf"
+    printf '#!/bin/sh\necho curl >> "%s"\nexit 1\n' "${WORK}/font.log" > "${stubs}/curl"
+    chmod +x "${stubs}"/*
+    for device in "64 false 1" "32 false 0" "64 true 0"; do
+        read -r bits jetson calls <<< "${device}"
+        : > "${WORK}/font.log"
+        STUB_PATH="${stubs}:" in_home "${home}" TEST_BITS="${bits}" "${TEST_BASH}" -euo pipefail -c \
+            ". '${REPO}/setup/common_setup.sh'; IS_JETSON=${jetson}; install_nerd_font" >/dev/null || return 1
+        [[ "$(grep -c curl "${WORK}/font.log")" == "${calls}" ]] || return 1
+    done
+}
+check "Nerd Font skips 32-bit and Jetson, and a failed download is not fatal" font_install_follows_device
+
 # --- Emacs ---
 emacs_loads() {
     local home

@@ -180,6 +180,21 @@ jobs:
           printf '%s\n' "${out}"
           printf '%s\n' "${out}" | grep -q "Jetson detected: preserving JetPack"
 
+      - name: Test Nerd Font installer
+        run: |
+          set -euo pipefail
+          TEST_HOME="$(mktemp -d)"
+          trap 'rm -rf "${TEST_HOME}"' EXIT
+          for run in 1 2; do
+            HOME="${TEST_HOME}" bash -euo pipefail -c '
+              source setup/common_setup.sh
+              detect_platform
+              install_nerd_font
+            ' | tee "${TEST_HOME}/run${run}.log"
+          done
+          test "$(find "${TEST_HOME}/.local/share/fonts" -name '*.ttf' | wc -l)" -eq 8
+          grep -q "already installed" "${TEST_HOME}/run2.log"
+
       - name: Test Oh My Posh installer and config rendering
         run: |
           set -euo pipefail
@@ -278,4 +293,5 @@ jobs:
             command -v "${tool}"
           done
           zsh -ic 'alias ll' </dev/null
+          ls ~/Library/Fonts | grep -q RobotoMonoNerdFont
           /bin/bash tests/prompt_parity.sh
