@@ -51,26 +51,23 @@ elif [[ "${_dotfiles_prompt_mode}" != "native" ]] \
     && [[ -f "${_dotfiles_omp_cfg}" ]]; then
     eval "$(oh-my-posh init zsh --config "${_dotfiles_omp_cfg}")"
 else
-    autoload -Uz vcs_info add-zsh-hook
-    zstyle ':vcs_info:*' enable git
-    zstyle ':vcs_info:git*' check-for-changes true
-    zstyle ':vcs_info:git*' unstagedstr '*'
-    zstyle ':vcs_info:git*' stagedstr '+'
-    zstyle ':vcs_info:git*' formats ' (%b%u%c)'
-    zstyle ':vcs_info:git*' actionformats ' (%b|%a%u%c)'
+    autoload -Uz add-zsh-hook
 
     _dotfiles_zsh_precmd() {
-        vcs_info
+        _dotfiles_git_read
         # Branch and env names are untrusted: with promptsubst, print -P would run any $(...) in them,
         # and unescaped % characters would be interpreted as prompt escapes (e.g. a branch named "100%").
         setopt localoptions nopromptsubst
-        local py_env git_info
+        local py_env git_info="" branch_color=green
         py_env="$(_dotfiles_py_env)"
         py_env="${py_env//\%/%%}"
-        git_info="${vcs_info_msg_0_//\%/%%}"
+        if [[ -n "${_dotfiles_git_branch}" ]]; then
+            [[ -n "${_dotfiles_git_dirty}" ]] && branch_color=magenta
+            git_info=" (%F{${branch_color}}${_dotfiles_git_branch//\%/%%}${_dotfiles_git_dirty}%f)"
+        fi
         print
-        print -rP "╭╴%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f%F{red}${git_info}%f"
-        PROMPT="╰╴%(?.%F{green}√%f.%F{red}✗%?%f) %F{blue}%# >%f "
+        print -rP "╭╴%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f${git_info}"
+        PROMPT="╰╴%(?.%F{green}.%F{red})(%?)%f > "
     }
 
     add-zsh-hook precmd _dotfiles_zsh_precmd
