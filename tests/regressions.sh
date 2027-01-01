@@ -343,6 +343,19 @@ font_install_follows_device() {
 }
 check "Nerd Font skips 32-bit and Jetson, and a failed download is not fatal" font_install_follows_device
 
+# --- readline ---
+inputrc_applies_outside_bashrc() {
+    local home out
+    home="$(new_home inputrc)"
+    printf 'set bell-style none\n' > "${home}/.inputrc"
+    run_setup "${home}" && run_setup "${home}" || return 1
+    [[ "$(grep -c 'include ~/.dotfiles/.inputrc' "${home}/.inputrc")" == 1 ]] || return 1
+    # --norc: the bindings must come from ~/.inputrc alone, as in gdb and other readline programs
+    out="$(in_home "${home}" "${TEST_BASH}" --norc --noprofile -ic 'bind -q history-search-backward; bind -v' 2>/dev/null)"
+    [[ "${out}" == *'\e[A'* && "${out}" == *"bell-style none"* ]]
+}
+check "inputrc enables history search and keeps local settings" inputrc_applies_outside_bashrc
+
 # --- Ghostty ---
 GHOSTTY_STUBS="${WORK}/ghostty-stubs"
 mkdir -p "${GHOSTTY_STUBS}"

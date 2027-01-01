@@ -330,7 +330,7 @@ ${content}
 ${comment} <<< dotfiles <<<"
 
     if [[ -f "${file}" ]] \
-        && grep -Eq "^[[:space:]]*[^#;]*((^|[[:space:](])(\\.|source|source-file|load)[[:space:]]+|(path|config-file)[[:space:]]*=[[:space:]]*).*\\.dotfiles/${shared_re}([^[:alnum:]._-]|$)" "${file}"; then
+        && grep -Eq "^[[:space:]]*[^#;]*((^|[[:space:](])(\\.|source|source-file|load|\\\$include)[[:space:]]+|(path|config-file)[[:space:]]*=[[:space:]]*).*\\.dotfiles/${shared_re}([^[:alnum:]._-]|$)" "${file}"; then
         echo "  Unchanged: ${file}"
         return 0
     fi
@@ -401,6 +401,8 @@ fi"
 
     _migrate_legacy_tmux_conf
     ensure_stub "${HOME}/.tmux.conf" .tmux.conf prepend "#" "source-file ~/.dotfiles/.tmux.conf"
+
+    ensure_stub "${HOME}/.inputrc" .inputrc prepend "#" "\$include ~/.dotfiles/.inputrc"
 
     if has_ghostty; then
         ensure_stub "${HOME}/.config/ghostty/config" ghostty.conf prepend "#" "config-file = ~/.dotfiles/ghostty.conf"
