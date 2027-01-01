@@ -46,6 +46,7 @@ Setup uses **idempotent source/include stubs** (`# >>> dotfiles >>>` ... `# <<< 
 - `~/.zshrc` → minimal stub sourcing `~/.dotfiles/.zsh.custom` (which also sources optional machine-local `~/.zsh.custom` so `~/.zshrc` stays clean)
 - `~/.gitconfig` → prepends `[include] path = ~/.dotfiles/.gitconfig`
 - `~/.tmux.conf` → prepends `source-file ~/.dotfiles/.tmux.conf`
+- `~/.inputrc` → prepends `$include ~/.dotfiles/.inputrc` (Up/Down history search in programs that use readline, such as `gdb` and `sqlite3`)
 - `~/.config/ghostty/config` → prepends `config-file = ~/.dotfiles/ghostty.conf` (only where Ghostty is installed)
 - `~/.emacs` (or your existing Emacs init file) → prepends `(load "~/.dotfiles/.emacs")`
 
