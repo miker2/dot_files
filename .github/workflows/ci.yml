@@ -17,6 +17,23 @@ permissions:
   contents: read
 
 jobs:
+  # The only check that branch protection needs to require. List every other job in "needs".
+  all-passed:
+    name: All CI Jobs Passed
+    runs-on: ubuntu-latest
+    needs: [lint, test-linux, test-macos, full-install-macos]
+    # Without this, a failed job would skip this one, and GitHub treats skipped checks as passed
+    if: always()
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            [[ "${result}" == "success" ]] || exit 1
+          done
+
   lint:
     name: ShellCheck, Syntax & Edge Cases
     runs-on: ubuntu-26.04
