@@ -166,6 +166,55 @@ python_aliases_work() {
 }
 check "ipy and jlab run through uvx in bash and zsh" python_aliases_work
 
+# --- Locale fallback (e.g. SSH forwarding en_US.UTF-8 onto Raspbian with only en_GB.utf8/C.utf8) ---
+invalid_locale_falls_back() {
+    local home out
+    home="$(new_home locale-fallback)"
+    if [[ -n "$(LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 locale 2>&1 >/dev/null)" ]]; then
+        out="$(env -i HOME="${home}" USER=tester PATH="${PATH}" TERM=dumb LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 \
+            "${TEST_BASH}" --norc --noprofile -ic '. ~/.dotfiles/.bash.custom; printf "%s|%s" "${LANG}" "$(locale 2>&1 >/dev/null)"' </dev/null 2>/dev/null)"
+        [[ "${out}" == *"|"* && "${out#*|}" == "" && "${out%%|*}" != "zz_ZZ.UTF-8" ]] || return 1
+    else
+        # macOS BSD locale does not emit stderr on invalid LANG; test fallback with a stubbed locale
+        local ldir="${WORK}/locale-stub"
+        mkdir -p "${ldir}"
+        cat > "${ldir}/locale" <<'EOS'
+#!/bin/sh
+if [ "$1" = "-a" ]; then
+    printf 'C\nC.utf8\nPOSIX\nen_GB.utf8\n'
+elif [ "${LANG:-}" = "zz_ZZ.UTF-8" ] || [ "${LC_CTYPE:-}" = "zz_ZZ.UTF-8" ]; then
+    echo "locale: Cannot set LC_CTYPE to default locale: No such file or directory" >&2
+fi
+EOS
+        chmod +x "${ldir}/locale"
+        out="$(env -i HOME="${home}" USER=tester PATH="${ldir}:${PATH}" TERM=dumb LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 \
+            "${TEST_BASH}" --norc --noprofile -ic '. ~/.dotfiles/.bash.custom; printf "%s|%s" "${LANG}" "${LC_CTYPE:-}"' </dev/null 2>/dev/null)"
+        [[ "${out}" == "C.utf8|" ]] || return 1
+    fi
+}
+check "shell falls back to an installed UTF-8 locale when forwarded locale is invalid" invalid_locale_falls_back
+
+ensure_utf8_locale_generates_en_us() {
+    local ldir="${WORK}/locale-gen-stub" lgen="${WORK}/locale.gen"
+    mkdir -p "${ldir}"
+    printf '# en_US.UTF-8 UTF-8\nen_GB.UTF-8 UTF-8\n' > "${lgen}"
+    printf '#!/bin/sh\nprintf "C\\nC.utf8\\nen_GB.utf8\\n"\n' > "${ldir}/locale"
+    printf '#!/bin/sh\necho "ran" > "%s/locale-gen.ran"\n' "${WORK}" > "${ldir}/locale-gen"
+    printf '#!/bin/sh\nexec "$@"\n' > "${ldir}/sudo"
+    chmod +x "${ldir}"/*
+    STUB_PATH="${ldir}:" in_home "$(new_home locale-gen)" LOCALE_GEN_FILE="${lgen}" "${TEST_BASH}" -euo pipefail -c "
+        source '${REPO}/setup/common_setup.sh'
+        eval \"\$(sed -n '/^ensure_utf8_locale()/,/^}/p' '${REPO}/setup/linux_setup.sh')\"
+        ensure_utf8_locale
+    " >/dev/null || return 1
+    grep -Fxq 'en_US.UTF-8 UTF-8' "${lgen}" && [[ -f "${WORK}/locale-gen.ran" ]]
+}
+if [[ "$(uname -s)" == "Linux" ]]; then
+    check "linux_setup ensure_utf8_locale enables en_US.UTF-8 when missing" ensure_utf8_locale_generates_en_us
+else
+    echo "skip  linux_setup ensure_utf8_locale enables en_US.UTF-8 when missing (Linux only)"
+fi
+
 # --- Stubs ---
 works_without_dotfiles_dir() {
     local home="${WORK}/no-dotfiles"

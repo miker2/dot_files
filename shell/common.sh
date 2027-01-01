@@ -9,6 +9,30 @@ export VISUAL="${VISUAL:-${EDITOR}}"
 # Prevent Python venv activate scripts from mutating the 2-line prompt
 export VIRTUAL_ENV_DISABLE_PROMPT=1
 
+# Fall back to an installed UTF-8 locale if SSH forwarded one this host lacks (e.g. en_US.UTF-8 on Raspbian)
+_dotfiles_fix_locale() {
+    command -v locale >/dev/null 2>&1 || return 0
+    if [ -n "$(locale 2>&1 >/dev/null)" ]; then
+        _avail="$(locale -a 2>/dev/null)"
+        for _cand in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8 en_GB.UTF-8 en_GB.utf8; do
+            case "
+${_avail}
+" in
+                *"
+${_cand}
+"*)
+                    export LANG="${_cand}"
+                    unset LC_ALL LC_CTYPE LC_COLLATE LC_MESSAGES LC_NUMERIC LC_TIME LC_MONETARY
+                    break
+                    ;;
+            esac
+        done
+        unset _avail _cand
+    fi
+}
+_dotfiles_fix_locale
+unset -f _dotfiles_fix_locale
+
 _dotfiles_path_prepend() {
     if [ -d "$1" ]; then
         case ":${PATH}:" in

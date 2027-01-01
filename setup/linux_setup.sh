@@ -127,6 +127,28 @@ install_docker() {
     ensure_docker_group
 }
 
+# Ensure en_US.UTF-8 is generated so SSH sessions from macOS (which forwards LANG/LC_CTYPE=en_US.UTF-8)
+# don't trigger invalid-locale login banners or bash setlocale warnings (e.g. on Raspberry Pi OS).
+ensure_utf8_locale() {
+    command -v locale >/dev/null 2>&1 || return 0
+    local avail
+    avail="$(locale -a 2>/dev/null || true)"
+    if grep -qiE '^en_US\.utf-?8$' <<< "${avail}"; then
+        return 0
+    fi
+
+    local locale_gen_file="${LOCALE_GEN_FILE:-/etc/locale.gen}"
+    if [[ -f "${locale_gen_file}" ]] && { command -v locale-gen >/dev/null 2>&1 || [[ -x /usr/sbin/locale-gen ]]; }; then
+        color_print "${_C_CYAN}" "Generating missing en_US.UTF-8 locale..."
+        if grep -qE '^#?[[:space:]]*en_US\.UTF-8[[:space:]]+UTF-8' "${locale_gen_file}"; then
+            sudo sed -i 's/^#[[:space:]]*\(en_US\.UTF-8[[:space:]]\+UTF-8\)/\1/' "${locale_gen_file}"
+        else
+            echo "en_US.UTF-8 UTF-8" | sudo tee -a "${locale_gen_file}" >/dev/null
+        fi
+        sudo locale-gen
+    fi
+}
+
 main() {
     parse_setup_args "$@"
     detect_platform
@@ -147,6 +169,7 @@ main() {
         else
             sudo apt-get update
             install_packages
+            ensure_utf8_locale
             install_docker
         fi
         install_python_tools
