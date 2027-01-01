@@ -310,6 +310,9 @@ jobs:
       - name: Run full setup
         run: |
           ln -s "${GITHUB_WORKSPACE}" "${HOME}/.dotfiles"
+          # A different copy of the font is already there: setup must replace it
+          mkdir -p ~/Library/Fonts
+          echo "old copy" > ~/Library/Fonts/RobotoMonoNerdFont-Regular.ttf
           /bin/bash setup/mac_setup.sh </dev/null
 
       - name: Verify installed tools and prompt
@@ -320,7 +323,8 @@ jobs:
             command -v "${tool}"
           done
           zsh -ic 'alias ll' </dev/null
-          ls ~/Library/Fonts | grep -q RobotoMonoNerdFont
+          ls -l ~/Library/Fonts/RobotoMonoNerdFont-{Regular,Bold}.ttf
+          ! grep -qx "old copy" ~/Library/Fonts/RobotoMonoNerdFont-Regular.ttf || exit 1
           ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
           "${ghostty}" +validate-config
           "${ghostty}" +show-config | tee /dev/stderr | grep -q "font-family = RobotoMono Nerd Font"

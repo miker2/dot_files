@@ -12,7 +12,8 @@ brew "watch"
 brew "wget"
 brew "zsh-completions"
 
-cask "font-roboto-mono-nerd-font"
+# force: replace a manually installed copy, which would otherwise make the install fail
+cask "font-roboto-mono-nerd-font", args: { force: true }
 cask "ghostty"
 cask "visual-studio-code"
 cask "xquartz"
