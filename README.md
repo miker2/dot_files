@@ -58,6 +58,15 @@ Both **bash** (default on Linux) and **zsh** (default on macOS) are supported wi
 - **Pure native fallback:** If `oh-my-posh` is not installed (or `--skip-omp` is used), both bash and zsh automatically fall back to a matching zero-dependency native 2-line prompt showing active `uv`/venv and conda environments, `user@host`, path, git branch + dirty state (`*` unstaged, `+` staged), and exit status (`√` / `✗<code>`).
 - **Per-machine override:** Set `export DOTFILES_PROMPT=auto|omp|native|none` in `~/.bashrc` or `~/.zshrc` before the `# >>> dotfiles >>>` block (`none` skips dotfiles prompt setup completely).
 
+## Python Scratchpad
+
+With `uv` installed, these work from any directory with no setup. The first run downloads the packages; later runs use `uv`'s cache.
+
+- `ipy` → IPython
+- `jlab` → JupyterLab
+
+Both include `numpy`, `pandas`, `plotly`, `polars`, `scikit-learn` and `scipy`. They don't see a project's own packages; for that, use `uv run --with ipython ipython` inside the project. To add a package for one session: `uvx --with <package> --with numpy ipython`.
+
 ### Migrating a Machine off Oh My Zsh / Powerlevel10k
 
 1. Install Oh My Posh (`brew install oh-my-posh` on macOS) and run `bash ~/.dotfiles/setup/mac_setup.sh --dotfiles-only`.

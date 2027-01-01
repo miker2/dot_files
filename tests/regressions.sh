@@ -123,6 +123,23 @@ unstage_keeps_commit() {
 }
 check "git unstage keeps the commit, git uncommit undoes it" eval '(unstage_keeps_commit)'
 
+# --- Python scratchpad aliases ---
+python_aliases_work() {
+    local home shell rc out
+    home="$(new_home "python-aliases")"
+    mkdir -p "${WORK}/uv-stub"
+    printf '#!/bin/sh\necho "uvx $*"\n' > "${WORK}/uv-stub/uvx"
+    chmod +x "${WORK}/uv-stub/uvx"
+    for shell in "${TEST_BASH}" zsh; do
+        rc=.bash.custom
+        [[ "${shell}" == "zsh" ]] && rc=.zsh.custom
+        # eval, because zsh parses a whole -c string before the aliases in it exist
+        out="$(STUB_PATH="${WORK}/uv-stub:" in_home "${home}" "${shell}" -ic ". ~/.dotfiles/${rc}; eval 'ipy --version; jlab --version'" 2>/dev/null)"
+        [[ "${out}" == *"numpy,"*" ipython --version"* && "${out}" == *"jupyterlab"*" jupyter-lab --version"* ]] || return 1
+    done
+}
+check "ipy and jlab run through uvx in bash and zsh" python_aliases_work
+
 # --- Stubs ---
 works_without_dotfiles_dir() {
     local home="${WORK}/no-dotfiles"
