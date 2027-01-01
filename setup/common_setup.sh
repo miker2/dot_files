@@ -264,15 +264,18 @@ read_package_lists() {
 # Usage: ensure_stub <file> <shared_config> <append|prepend> <comment_prefix> <content>
 ensure_stub() {
     local file="${1}" shared="${2}" position="${3}" comment="${4}" content="${5}"
+    local shared_re="${shared//./\\.}"
     local block="${comment} >>> dotfiles >>>
 ${content}
 ${comment} <<< dotfiles <<<"
 
-    if [[ -f "${file}" ]] && grep -Eq "^[^#;]*\.dotfiles/${shared}" "${file}"; then
+    if [[ -f "${file}" ]] \
+        && grep -Eq "^[[:space:]]*[^#;]*((^|[[:space:](])(\\.|source|source-file|load)[[:space:]]+|path[[:space:]]*=[[:space:]]*).*\\.dotfiles/${shared_re}([^[:alnum:]._-]|$)" "${file}"; then
         echo "  Unchanged: ${file}"
         return 0
     fi
 
+    mkdir -p "$(dirname "${file}")"
     local existing=""
     [[ -f "${file}" ]] && existing="$(cat "${file}")"
     if [[ -z "${existing}" ]]; then
@@ -280,6 +283,9 @@ ${comment} <<< dotfiles <<<"
     elif [[ "${position}" == "prepend" ]]; then
         printf '%s\n\n%s\n' "${block}" "${existing}" > "${file}"
     else
+        if [[ "$(tail -c 1 "${file}" | wc -l)" -eq 0 ]]; then
+            printf '\n' >> "${file}"
+        fi
         printf '\n%s\n' "${block}" >> "${file}"
     fi
     color_print "${_C_GREEN}" "  Updated: ${file}"
@@ -303,7 +309,10 @@ _migrate_legacy_tmux_conf() {
 install_dotfiles() {
     local dotfiles_dir="${HOME}/.dotfiles"
     # The shared configs refer to each other via ~/.dotfiles, so it must exist
-    if [[ ! -d "${dotfiles_dir}" ]]; then
+    if [[ -L "${dotfiles_dir}" && ! -d "${dotfiles_dir}" ]]; then
+        color_print "${_C_YELLOW}" "${dotfiles_dir} is a broken symlink; relinking it to ${REPO_ROOT}."
+        ln -sfn "${REPO_ROOT}" "${dotfiles_dir}"
+    elif [[ ! -d "${dotfiles_dir}" ]]; then
         color_print "${_C_YELLOW}" "${dotfiles_dir} not found; linking it to ${REPO_ROOT}."
         ln -s "${REPO_ROOT}" "${dotfiles_dir}"
     fi

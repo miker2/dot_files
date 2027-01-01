@@ -78,6 +78,30 @@ prompt_is_safe() {
 check "bash prompt does not run branch or env names" prompt_is_safe bash
 check "zsh prompt does not run branch or env names" prompt_is_safe zsh
 
+PERCENT_REPO="${WORK}/percent-branch"
+git init -q "${PERCENT_REPO}"
+git -C "${PERCENT_REPO}" checkout -q -b 'feat/100%done'
+git -C "${PERCENT_REPO}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+
+zsh_branch_escapes_percent() {
+    local home out
+    home="$(new_home "prompt-percent")"
+    out="$(in_home "${home}" DOTFILES_PROMPT=native zsh -f -ic \
+        "source ~/.dotfiles/.zsh.custom; cd '${PERCENT_REPO}'; _dotfiles_zsh_precmd" 2>&1)"
+    [[ "${out}" == *'(feat/100%done)'* ]]
+}
+check "zsh prompt preserves literal % in git branch names" zsh_branch_escapes_percent
+
+bash_prompt_enables_promptvars() {
+    local home out
+    home="$(new_home "prompt-promptvars")"
+    printf 'shopt -u promptvars\n. ~/.dotfiles/.bash.custom\ncd "%s"\ntrue\n' "${PERCENT_REPO}" > "${WORK}/pv-input"
+    out="$(env -i HOME="${home}" PATH="${PATH}" TERM=dumb LC_ALL="${TEST_LOCALE}" DOTFILES_PROMPT=native \
+        VIRTUAL_ENV='/tmp/demo' "${TEST_BASH}" --norc --noprofile -i < "${WORK}/pv-input" 2>&1)"
+    [[ "${out}" == *'(feat/100%done)'* && "${out}" == *'(demo)'* && "${out}" != *'${_dotfiles_ps1_'* ]]
+}
+check "bash prompt expands variables even when promptvars was unset" bash_prompt_enables_promptvars
+
 # --- Login shells ---
 login_loads_profile() {
     local home out
@@ -103,8 +127,10 @@ check "zsh history is saved" zsh_saves_history
 
 # --- tmux ---
 tmux_refreshes_ssh_agent() {
-    in_home "$(new_home tmux)" tmux -L "regress-$$" -f "${REPO}/.tmux.conf" \
-        start-server \; show-options -g update-environment \; kill-server | grep -q SSH_AUTH_SOCK
+    local opts
+    opts="$(in_home "$(new_home tmux)" tmux -L "regress-$$" -f "${REPO}/.tmux.conf" \
+        start-server \; show-options -g update-environment \; kill-server)" || return 1
+    [[ "${opts}" == *SSH_AUTH_SOCK* ]]
 }
 check "tmux refreshes SSH_AUTH_SOCK on attach" tmux_refreshes_ssh_agent
 
@@ -140,6 +166,55 @@ python_aliases_work() {
 }
 check "ipy and jlab run through uvx in bash and zsh" python_aliases_work
 
+# --- Locale fallback (e.g. SSH forwarding en_US.UTF-8 onto Raspbian with only en_GB.utf8/C.utf8) ---
+invalid_locale_falls_back() {
+    local home out
+    home="$(new_home locale-fallback)"
+    if [[ -n "$(LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 locale 2>&1 >/dev/null)" ]]; then
+        out="$(env -i HOME="${home}" USER=tester PATH="${PATH}" TERM=dumb LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 \
+            "${TEST_BASH}" --norc --noprofile -ic '. ~/.dotfiles/.bash.custom; printf "%s|%s" "${LANG}" "$(locale 2>&1 >/dev/null)"' </dev/null 2>/dev/null)"
+        [[ "${out}" == *"|"* && "${out#*|}" == "" && "${out%%|*}" != "zz_ZZ.UTF-8" ]] || return 1
+    else
+        # macOS BSD locale does not emit stderr on invalid LANG; test fallback with a stubbed locale
+        local ldir="${WORK}/locale-stub"
+        mkdir -p "${ldir}"
+        cat > "${ldir}/locale" <<'EOS'
+#!/bin/sh
+if [ "$1" = "-a" ]; then
+    printf 'C\nC.utf8\nPOSIX\nen_GB.utf8\n'
+elif [ "${LANG:-}" = "zz_ZZ.UTF-8" ] || [ "${LC_CTYPE:-}" = "zz_ZZ.UTF-8" ]; then
+    echo "locale: Cannot set LC_CTYPE to default locale: No such file or directory" >&2
+fi
+EOS
+        chmod +x "${ldir}/locale"
+        out="$(env -i HOME="${home}" USER=tester PATH="${ldir}:${PATH}" TERM=dumb LANG=zz_ZZ.UTF-8 LC_CTYPE=zz_ZZ.UTF-8 \
+            "${TEST_BASH}" --norc --noprofile -ic '. ~/.dotfiles/.bash.custom; printf "%s|%s" "${LANG}" "${LC_CTYPE:-}"' </dev/null 2>/dev/null)"
+        [[ "${out}" == "C.utf8|" ]] || return 1
+    fi
+}
+check "shell falls back to an installed UTF-8 locale when forwarded locale is invalid" invalid_locale_falls_back
+
+ensure_utf8_locale_generates_en_us() {
+    local ldir="${WORK}/locale-gen-stub" lgen="${WORK}/locale.gen"
+    mkdir -p "${ldir}"
+    printf '# en_US.UTF-8 UTF-8\nen_GB.UTF-8 UTF-8\n' > "${lgen}"
+    printf '#!/bin/sh\nprintf "C\\nC.utf8\\nen_GB.utf8\\n"\n' > "${ldir}/locale"
+    printf '#!/bin/sh\necho "ran" > "%s/locale-gen.ran"\n' "${WORK}" > "${ldir}/locale-gen"
+    printf '#!/bin/sh\nexec "$@"\n' > "${ldir}/sudo"
+    chmod +x "${ldir}"/*
+    STUB_PATH="${ldir}:" in_home "$(new_home locale-gen)" LOCALE_GEN_FILE="${lgen}" "${TEST_BASH}" -euo pipefail -c "
+        source '${REPO}/setup/common_setup.sh'
+        eval \"\$(sed -n '/^ensure_utf8_locale()/,/^}/p' '${REPO}/setup/linux_setup.sh')\"
+        ensure_utf8_locale
+    " >/dev/null || return 1
+    grep -Fxq 'en_US.UTF-8 UTF-8' "${lgen}" && [[ -f "${WORK}/locale-gen.ran" ]]
+}
+if [[ "$(uname -s)" == "Linux" ]]; then
+    check "linux_setup ensure_utf8_locale enables en_US.UTF-8 when missing" ensure_utf8_locale_generates_en_us
+else
+    echo "skip  linux_setup ensure_utf8_locale enables en_US.UTF-8 when missing (Linux only)"
+fi
+
 # --- Stubs ---
 works_without_dotfiles_dir() {
     local home="${WORK}/no-dotfiles"
@@ -147,6 +222,34 @@ works_without_dotfiles_dir() {
     run_setup "${home}" && in_home "${home}" "${TEST_BASH}" -ic 'alias ll' >/dev/null 2>&1
 }
 check "setup works from a clone outside ~/.dotfiles" works_without_dotfiles_dir
+
+dangling_dotfiles_symlink_repaired() {
+    local home="${WORK}/dangling-dotfiles"
+    mkdir -p "${home}"
+    ln -s "${WORK}/does-not-exist" "${home}/.dotfiles"
+    run_setup "${home}" && [[ -d "${home}/.dotfiles" ]] && in_home "${home}" "${TEST_BASH}" -ic 'alias ll' >/dev/null 2>&1
+}
+check "setup repairs a dangling ~/.dotfiles symlink" dangling_dotfiles_symlink_repaired
+
+ensure_stub_edge_cases() {
+    local home
+    home="$(new_home stub-edges)"
+    # 1. Substring path (.emacs.d/foo.el) must not prevent adding the .emacs stub
+    printf '(load "~/.dotfiles/.emacs.d/foo.el")\n' > "${home}/.emacs"
+    # 2. Commented-out loader inside an `if [ -f ... ]` must not prevent adding the stub
+    printf 'if [ -f "${HOME}/.dotfiles/.bash.custom" ]; then\n  # . "${HOME}/.dotfiles/.bash.custom"\nfi\nexport NO_NL=1' > "${home}/.bashrc"
+    run_setup "${home}" || return 1
+    grep -Fq '(load "~/.dotfiles/.emacs")' "${home}/.emacs" || return 1
+    grep -Fq '. "${HOME}/.dotfiles/.bash.custom"' "${home}/.bashrc" || return 1
+    # 3. Missing trailing newline must still get a clean blank line before the appended stub
+    grep -q '^export NO_NL=1$' "${home}/.bashrc" || return 1
+    awk '/^export NO_NL=1$/{getline; if ($0 != "") exit 1; getline; if ($0 != "# >>> dotfiles >>>") exit 1; found=1} END{exit !found}' "${home}/.bashrc" || return 1
+    # 4. ensure_stub creates missing parent directories
+    in_home "${home}" "${TEST_BASH}" -euo pipefail -c \
+        "source '${REPO}/setup/common_setup.sh'; ensure_stub '${home}/.config/nested/init.el' .emacs prepend ';; #' '(load \"~/.dotfiles/.emacs\")' >/dev/null" \
+        && grep -Fq '(load "~/.dotfiles/.emacs")' "${home}/.config/nested/init.el"
+}
+check "ensure_stub handles substring paths, commented loaders, missing newlines, and nested dirs" ensure_stub_edge_cases
 
 damaged_markers_keep_content() {
     local home
@@ -182,6 +285,25 @@ fresh_mac_installs_everything() {
     grep -q visual-studio-code "${WORK}/brew.log" && grep -q 'brew "fzf"' "${WORK}/brew.log"
 }
 check "full setup completes on a Mac with nothing installed" fresh_mac_installs_everything
+
+mac_ci_fails_on_brew_bundle_error() {
+    local fail_stubs="${WORK}/mac-fail-stubs"
+    mkdir -p "${fail_stubs}"
+    cp "${STUBS}"/* "${fail_stubs}/"
+    cat > "${fail_stubs}/brew" <<'EOS'
+#!/bin/sh
+case "$1" in
+    bundle) cat >/dev/null; exit 1 ;;
+    --prefix) echo "/nonexistent" ;;
+esac
+EOS
+    chmod +x "${fail_stubs}/brew"
+    # Outside CI: warns and continues (exit 0)
+    STUB_PATH="${fail_stubs}:" in_home "$(new_home mac-warn)" "${TEST_BASH}" "${REPO}/setup/mac_setup.sh" >/dev/null 2>&1 || return 1
+    # In CI: fails loudly (non-zero)
+    ! STUB_PATH="${fail_stubs}:" in_home "$(new_home mac-ci-fail)" CI=true "${TEST_BASH}" "${REPO}/setup/mac_setup.sh" >/dev/null 2>&1
+}
+check "macOS setup fails on brew bundle error in CI, warns interactively" mac_ci_fails_on_brew_bundle_error
 
 dotfiles_only_skips_brew() {
     local home="${WORK}/bootstrap"

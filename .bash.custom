@@ -21,6 +21,7 @@ HISTSIZE=100000
 HISTFILESIZE=200000
 shopt -s histappend
 shopt -s checkwinsize
+shopt -s promptvars
 
 # Prefix history search with Up/Down arrows
 bind '"\e[A": history-search-backward'
