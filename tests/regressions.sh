@@ -59,6 +59,11 @@ git init -q "${HOSTILE}"
 git -C "${HOSTILE}" checkout -q -b 'x$(pwned)'
 git -C "${HOSTILE}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
 
+# Drop colors, so tests can match the displayed text
+plain() {
+    sed "s/$(printf '\033')\[[0-9;]*m//g"
+}
+
 prompt_is_safe() {
     local shell="${1}" home out
     home="$(new_home "prompt-${shell}")"
@@ -66,12 +71,12 @@ prompt_is_safe() {
     if [[ "${shell}" == "zsh" ]]; then
         # promptsubst is on in many setups (e.g. oh-my-zsh), so test the worst case
         out="$(STUB_PATH="${WORK}/bin:" in_home "${home}" DOTFILES_PROMPT=native VIRTUAL_ENV='/tmp/v$(pwned)' zsh -f -ic \
-            "setopt promptsubst; source ~/.dotfiles/.zsh.custom; cd '${HOSTILE}'; _dotfiles_zsh_precmd; print -rP -- \"\${PROMPT}\"" 2>&1)"
+            "setopt promptsubst; source ~/.dotfiles/.zsh.custom; cd '${HOSTILE}'; _dotfiles_zsh_precmd; print -rP -- \"\${PROMPT}\"" 2>&1 | plain)"
     else
         # -i with commands on stdin makes bash really print PS1
         printf '. ~/.dotfiles/.bash.custom\ncd "%s"\ntrue\n' "${HOSTILE}" > "${WORK}/input"
         out="$(env -i HOME="${home}" PATH="${WORK}/bin:${PATH}" TERM=dumb LC_ALL="${TEST_LOCALE}" DOTFILES_PROMPT=native \
-            VIRTUAL_ENV='/tmp/v$(pwned)' "${TEST_BASH}" --norc --noprofile -i < "${WORK}/input" 2>&1)"
+            VIRTUAL_ENV='/tmp/v$(pwned)' "${TEST_BASH}" --norc --noprofile -i < "${WORK}/input" 2>&1 | plain)"
     fi
     [[ ! -e "${WORK}/PWNED" && "${out}" == *'(x$(pwned)'* && "${out}" == *'(v$(pwned))'* ]]
 }
@@ -87,7 +92,7 @@ zsh_branch_escapes_percent() {
     local home out
     home="$(new_home "prompt-percent")"
     out="$(in_home "${home}" DOTFILES_PROMPT=native zsh -f -ic \
-        "source ~/.dotfiles/.zsh.custom; cd '${PERCENT_REPO}'; _dotfiles_zsh_precmd" 2>&1)"
+        "source ~/.dotfiles/.zsh.custom; cd '${PERCENT_REPO}'; _dotfiles_zsh_precmd" 2>&1 | plain)"
     [[ "${out}" == *'(feat/100%done)'* ]]
 }
 check "zsh prompt preserves literal % in git branch names" zsh_branch_escapes_percent
@@ -97,8 +102,8 @@ bash_prompt_enables_promptvars() {
     home="$(new_home "prompt-promptvars")"
     printf 'shopt -u promptvars\n. ~/.dotfiles/.bash.custom\ncd "%s"\ntrue\n' "${PERCENT_REPO}" > "${WORK}/pv-input"
     out="$(env -i HOME="${home}" PATH="${PATH}" TERM=dumb LC_ALL="${TEST_LOCALE}" DOTFILES_PROMPT=native \
-        VIRTUAL_ENV='/tmp/demo' "${TEST_BASH}" --norc --noprofile -i < "${WORK}/pv-input" 2>&1)"
-    [[ "${out}" == *'(feat/100%done)'* && "${out}" == *'(demo)'* && "${out}" != *'${_dotfiles_ps1_'* ]]
+        VIRTUAL_ENV='/tmp/demo' "${TEST_BASH}" --norc --noprofile -i < "${WORK}/pv-input" 2>&1 | plain)"
+    [[ "${out}" == *'(feat/100%done)'* && "${out}" == *'(demo)'* && "${out}" != *'${_dotfiles_'* ]]
 }
 check "bash prompt expands variables even when promptvars was unset" bash_prompt_enables_promptvars
 

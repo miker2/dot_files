@@ -42,7 +42,8 @@ jobs:
             .bash_profile \
             .bash_aliases \
             shell/common.sh \
-            tests/regressions.sh
+            tests/regressions.sh \
+            tests/prompt_parity.sh
 
       - name: Check zsh syntax
         run: zsh -n .zsh.custom
@@ -195,6 +196,7 @@ jobs:
           printf '%s\n' "${rendered}"
           printf '%s\n' "${rendered}" | grep -q "╭╴"
           printf '%s\n' "${rendered}" | grep -q "╰╴"
+          PATH="${TEST_HOME}/.local/bin:${PATH}" bash tests/prompt_parity.sh
 
   test-macos:
     name: macOS Smoke Tests
@@ -276,3 +278,4 @@ jobs:
             command -v "${tool}"
           done
           zsh -ic 'alias ll' </dev/null
+          /bin/bash tests/prompt_parity.sh

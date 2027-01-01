@@ -54,18 +54,6 @@ fi
 #   omp             : use oh-my-posh (falls back to native if missing)
 #   native          : always use pure native 2-line prompt
 #   none            : skip dotfiles prompt setup (keep machine-local prompt)
-_dotfiles_git_info() {
-    local branch dirty=""
-    branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)" || return 0
-    if ! git diff --no-ext-diff --quiet 2>/dev/null; then
-        dirty="*"
-    fi
-    if ! git diff --no-ext-diff --cached --quiet 2>/dev/null; then
-        dirty="${dirty}+"
-    fi
-    printf ' (%s%s)' "${branch}" "${dirty}"
-}
-
 _dotfiles_bash_prompt() {
     local exit_code="$?"
     local reset='\[\e[0m\]'
@@ -73,17 +61,18 @@ _dotfiles_bash_prompt() {
     local green='\[\e[32m\]'
     local blue='\[\e[34m\]'
     local red='\[\e[31m\]'
+    local magenta='\[\e[35m\]'
 
     # Branch and env names are untrusted: bash runs any $(...) it finds in PS1 itself. Keep them in
     # variables that PS1 references by name, because expanded values are not evaluated again.
     local status_str title=""
     _dotfiles_ps1_py="$(_dotfiles_py_env)"
-    _dotfiles_ps1_git="$(_dotfiles_git_info)"
+    _dotfiles_git_read
 
     if [ "${exit_code}" -eq 0 ]; then
-        status_str="${green}√${reset}"
+        status_str="${green}(0)${reset}"
     else
-        status_str="${red}✗${exit_code}${reset}"
+        status_str="${red}(${exit_code})${reset}"
     fi
 
     case "${TERM:-}" in
@@ -95,8 +84,12 @@ _dotfiles_bash_prompt() {
     PS1="${title}\n╭╴"
     PS1+="${cyan}\${_dotfiles_ps1_py}${reset}"
     PS1+="${green}\u@\h${reset} ${blue}\w${reset}"
-    PS1+="${red}\${_dotfiles_ps1_git}${reset}"
-    PS1+="\n╰╴${status_str} ${blue}\$ >${reset} "
+    if [ -n "${_dotfiles_git_branch}" ]; then
+        local branch_color="${green}"
+        [ -n "${_dotfiles_git_dirty}" ] && branch_color="${magenta}"
+        PS1+=" (${branch_color}\${_dotfiles_git_branch}${_dotfiles_git_dirty}${reset})"
+    fi
+    PS1+="\n╰╴${status_str} > "
 }
 
 _dotfiles_prompt_mode="${DOTFILES_PROMPT:-auto}"

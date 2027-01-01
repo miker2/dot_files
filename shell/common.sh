@@ -113,3 +113,13 @@ _dotfiles_py_env() {
     printf '%s' "${_env_str}"
     unset _env_str
 }
+
+# Read git state for the native prompts: sets _dotfiles_git_branch (empty outside a repo) and
+# _dotfiles_git_dirty ("*" if anything is staged, modified or untracked).
+_dotfiles_git_read() {
+    _dotfiles_git_dirty=""
+    _dotfiles_git_branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
+    if [ -n "${_dotfiles_git_branch}" ] && [ -n "$(git --no-optional-locks status --porcelain 2>/dev/null)" ]; then
+        _dotfiles_git_dirty="*"
+    fi
+}
