@@ -1,0 +1,16 @@
+# macOS-only packages. mac_setup.sh also installs everything in dependencies/common.txt.
+brew "bash"
+brew "coreutils"
+brew "ctags"
+brew "dos2unix"
+brew "findutils"
+brew "gh"
+brew "graphviz"
+brew "ninja"
+brew "shellcheck"
+brew "watch"
+brew "wget"
+brew "zsh-completions"
+
+cask "visual-studio-code"
+cask "xquartz"

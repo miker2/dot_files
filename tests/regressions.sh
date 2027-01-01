@@ -123,6 +123,23 @@ unstage_keeps_commit() {
 }
 check "git unstage keeps the commit, git uncommit undoes it" eval '(unstage_keeps_commit)'
 
+# --- Python scratchpad aliases ---
+python_aliases_work() {
+    local home shell rc out
+    home="$(new_home "python-aliases")"
+    mkdir -p "${WORK}/uv-stub"
+    printf '#!/bin/sh\necho "uvx $*"\n' > "${WORK}/uv-stub/uvx"
+    chmod +x "${WORK}/uv-stub/uvx"
+    for shell in "${TEST_BASH}" zsh; do
+        rc=.bash.custom
+        [[ "${shell}" == "zsh" ]] && rc=.zsh.custom
+        # eval, because zsh parses a whole -c string before the aliases in it exist
+        out="$(STUB_PATH="${WORK}/uv-stub:" in_home "${home}" "${shell}" -ic ". ~/.dotfiles/${rc}; eval 'ipy --version; jlab --version'" 2>/dev/null)"
+        [[ "${out}" == *"numpy,"*" ipython --version"* && "${out}" == *"jupyterlab"*" jupyter-lab --version"* ]] || return 1
+    done
+}
+check "ipy and jlab run through uvx in bash and zsh" python_aliases_work
+
 # --- Stubs ---
 works_without_dotfiles_dir() {
     local home="${WORK}/no-dotfiles"
@@ -132,12 +149,11 @@ works_without_dotfiles_dir() {
 check "setup works from a clone outside ~/.dotfiles" works_without_dotfiles_dir
 
 damaged_markers_keep_content() {
-    local home before
+    local home
     home="$(new_home markers)"
     printf 'keep1\n# <<< dotfiles <<<\nkeep2\n# >>> dotfiles >>>\nkeep3\n' > "${home}/.zshrc"
-    before="$(cat "${home}/.zshrc")"
     run_setup "${home}"
-    [[ "$(cat "${home}/.zshrc")" == "${before}" ]]
+    [[ "$(grep keep "${home}/.zshrc")" == $'keep1\nkeep2\nkeep3' ]] && grep -q "source.*zsh.custom" "${home}/.zshrc"
 }
 check "damaged markers never lose local content" damaged_markers_keep_content
 
@@ -148,7 +164,7 @@ cat > "${STUBS}/brew" <<EOS
 #!/bin/sh
 echo "\$*" >> "${WORK}/brew.log"
 case "\$1" in
-    list) [ \$# -le 2 ] ;;             # nothing installed
+    bundle) cat >> "${WORK}/brew.log" ;;
     --prefix) echo "${WORK}/no-brew" ;;
 esac
 EOS
@@ -163,7 +179,7 @@ fresh_mac_installs_everything() {
     : > "${WORK}/brew.log"
     STUB_PATH="${STUBS}:" in_home "$(new_home fresh-mac)" "${TEST_BASH}" "${REPO}/setup/mac_setup.sh" >"${WORK}/mac.log" 2>&1 \
         || { cat "${WORK}/mac.log"; return 1; }
-    grep -q visual-studio-code "${WORK}/brew.log"
+    grep -q visual-studio-code "${WORK}/brew.log" && grep -q 'brew "fzf"' "${WORK}/brew.log"
 }
 check "full setup completes on a Mac with nothing installed" fresh_mac_installs_everything
 

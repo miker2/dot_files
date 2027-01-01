@@ -31,7 +31,7 @@ jobs:
 
       - name: Run ShellCheck on all scripts and shell configs
         run: |
-          shellcheck -x --rcfile=setup/.shellcheckrc \
+          shellcheck -x \
             bootstrap.sh \
             setup/colors.sh \
             setup/common_setup.sh \
@@ -54,7 +54,7 @@ jobs:
         run: |
           env -i PATH="${PATH}" bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_RED}" "unset TERM ok"'
           TERM=dumb bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_GREEN}" "dumb TERM ok"'
-          bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_BLUE}" "piped ok"' | grep -q "piped ok"
+          bash -euo pipefail -c 'source setup/colors.sh; color_print "${_C_CYAN}" "piped ok"' | grep -q "piped ok"
 
       - name: Test CLI --help flags
         run: |
@@ -71,9 +71,9 @@ jobs:
         os:
           - ubuntu-22.04      # x86_64 (runner EOL Apr 2027)
           - ubuntu-24.04      # x86_64
-          - ubuntu-26.04      # x86_64 (ThinkPad)
-          - ubuntu-22.04-arm  # aarch64 (michael-jetson-nano, L4T R36.5.0; runner EOL Apr 2027)
-          - ubuntu-24.04-arm  # aarch64 (jetson-agx, L4T R39.2.0 / JetPack 7.2)
+          - ubuntu-26.04      # x86_64
+          - ubuntu-22.04-arm  # aarch64 (Jetson L4T R36; runner EOL Apr 2027)
+          - ubuntu-24.04-arm  # aarch64 (Jetson L4T R39 / JetPack 7.2)
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

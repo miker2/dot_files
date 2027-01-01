@@ -118,7 +118,7 @@ _bootstrap_main() {
             echo "Note: legacy clone found at ${HOME}/dot_files; standard location is ${DEST}."
         fi
         echo "Cloning ${REPO_URL} (branch: ${BRANCH}) into ${DEST}..."
-        git clone --branch "${BRANCH}" --recurse-submodules "${REPO_URL}" "${DEST}"
+        git clone --branch "${BRANCH}" "${REPO_URL}" "${DEST}"
     fi
 
     if [[ ! -f "${DEST}/setup/${setup_file}" ]]; then

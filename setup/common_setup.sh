@@ -39,31 +39,20 @@ EOF
 }
 
 parse_setup_args() {
-    while [[ $# -gt 0 ]]; do
-        case "${1}" in
-            --with-conda)
-                WITH_CONDA=true
-                shift
-                ;;
-            --dotfiles-only)
-                DOTFILES_ONLY=true
-                shift
-                ;;
-            --skip-docker)
-                SKIP_DOCKER=true
-                shift
-                ;;
-            --skip-omp)
-                SKIP_OMP=true
-                shift
-                ;;
+    local arg
+    for arg in "$@"; do
+        case "${arg}" in
+            --with-conda)    WITH_CONDA=true ;;
+            --dotfiles-only) DOTFILES_ONLY=true ;;
+            --skip-docker)   SKIP_DOCKER=true ;;
+            --skip-omp)      SKIP_OMP=true ;;
             -h|--help)
                 setup_usage
                 exit 0
                 ;;
             *)
-                color_print "${_C_RED}" "Unknown option: ${1}"
-                setup_usage
+                color_print "${_C_RED}" "Unknown option: ${arg}" >&2
+                setup_usage >&2
                 exit 1
                 ;;
         esac
@@ -151,14 +140,6 @@ setup_git() {
         fi
     else
         echo "  git user.email: ${git_email}"
-    fi
-
-    if [[ -z "$(git config --global --includes core.editor || true)" ]]; then
-        git config --global core.editor "vim"
-    fi
-
-    if [[ -z "$(git config --global --includes init.defaultBranch || true)" ]]; then
-        git config --global init.defaultBranch "dev"
     fi
 }
 
@@ -273,69 +254,35 @@ install_oh_my_posh() {
     esac
 }
 
-# Idempotently insert or replace a marker-delimited managed block in a target file.
-# Usage: ensure_managed_block <file> <start_marker> <end_marker> <content> [append|prepend]
-ensure_managed_block() {
-    local target_file="${1}"
-    local start_marker="${2}"
-    local end_marker="${3}"
-    local block_content="${4}"
-    local position="${5:-append}"
+# Print the entries of package list files, without comments and blank lines.
+read_package_lists() {
+    grep -hEv '^[[:space:]]*(#|$)' "$@"
+}
 
-    mkdir -p "$(dirname "${target_file}")"
-    [[ -f "${target_file}" ]] || : > "${target_file}"
+# Add a stub that loads a shared config to a local file, unless an active line already refers to it.
+# Existing content is only ever added to, never rewritten.
+# Usage: ensure_stub <file> <shared_config> <append|prepend> <comment_prefix> <content>
+ensure_stub() {
+    local file="${1}" shared="${2}" position="${3}" comment="${4}" content="${5}"
+    local block="${comment} >>> dotfiles >>>
+${content}
+${comment} <<< dotfiles <<<"
 
-    # Only rewrite a well-formed file: no markers, or exactly one start followed by one end.
-    # Anything else (a missing, repeated or reversed marker) could make us drop local content.
-    local markers
-    markers="$(grep -Fx -e "${start_marker}" -e "${end_marker}" "${target_file}" || true)"
-    if [[ -n "${markers}" && "${markers}" != "${start_marker}"$'\n'"${end_marker}" ]]; then
-        color_print "${_C_RED}" "  Skipped: ${target_file} has damaged dotfiles markers; fix or remove them and re-run."
+    if [[ -f "${file}" ]] && grep -Eq "^[^#;]*\.dotfiles/${shared}" "${file}"; then
+        echo "  Unchanged: ${file}"
         return 0
     fi
 
-    local tmp_file
-    tmp_file="$(mktemp)"
-
-    if [[ -n "${markers}" ]]; then
-        local in_block=0
-        local line
-        while IFS= read -r line || [[ -n "${line}" ]]; do
-            if [[ "${line}" == "${start_marker}" ]]; then
-                printf '%s\n%s\n%s\n' "${start_marker}" "${block_content}" "${end_marker}" >> "${tmp_file}"
-                in_block=1
-            elif [[ "${line}" == "${end_marker}" ]]; then
-                in_block=0
-            elif [[ "${in_block}" -eq 0 ]]; then
-                printf '%s\n' "${line}" >> "${tmp_file}"
-            fi
-        done < "${target_file}"
+    local existing=""
+    [[ -f "${file}" ]] && existing="$(cat "${file}")"
+    if [[ -z "${existing}" ]]; then
+        printf '%s\n' "${block}" > "${file}"
     elif [[ "${position}" == "prepend" ]]; then
-        printf '%s\n%s\n%s\n' "${start_marker}" "${block_content}" "${end_marker}" >> "${tmp_file}"
-        if [[ -s "${target_file}" ]]; then
-            printf '\n' >> "${tmp_file}"
-            cat "${target_file}" >> "${tmp_file}"
-        fi
+        printf '%s\n\n%s\n' "${block}" "${existing}" > "${file}"
     else
-        if [[ -s "${target_file}" ]]; then
-            cat "${target_file}" >> "${tmp_file}"
-            # Ensure blank line separation before the appended block
-            if [[ "$(tail -c 1 "${target_file}" | wc -l)" -eq 0 ]]; then
-                printf '\n' >> "${tmp_file}"
-            fi
-            printf '\n' >> "${tmp_file}"
-        fi
-        printf '%s\n%s\n%s\n' "${start_marker}" "${block_content}" "${end_marker}" >> "${tmp_file}"
+        printf '\n%s\n' "${block}" >> "${file}"
     fi
-
-    if cmp -s "${target_file}" "${tmp_file}"; then
-        echo "  Unchanged: ${target_file}"
-    else
-        cat "${tmp_file}" > "${target_file}"
-        color_print "${_C_GREEN}" "  Updated: ${target_file}"
-    fi
-
-    rm -f "${tmp_file}"
+    color_print "${_C_GREEN}" "  Updated: ${file}"
 }
 
 # Remove legacy un-marked source-file lines from ~/.tmux.conf before installing the managed stub.
@@ -363,36 +310,28 @@ install_dotfiles() {
 
     color_print "${_C_CYAN}" "Installing source/include stubs pointing to ${dotfiles_dir}..."
 
-    local start_marker="# >>> dotfiles >>>"
-    local end_marker="# <<< dotfiles <<<"
-
-    # ~/.bashrc (minimal stub sourcing ~/.dotfiles/.bash.custom so distro ~/.bashrc stays clean)
-    ensure_managed_block "${HOME}/.bashrc" "${start_marker}" "${end_marker}" \
+    ensure_stub "${HOME}/.bashrc" .bash.custom append "#" \
         "if [ -f \"\${HOME}/.dotfiles/.bash.custom\" ]; then
     . \"\${HOME}/.dotfiles/.bash.custom\"
-fi" "append"
+fi"
 
-    # ~/.bash_profile (ensure login bash shells load ~/.bashrc)
-    ensure_managed_block "${HOME}/.bash_profile" "${start_marker}" "${end_marker}" \
+    ensure_stub "${HOME}/.bash_profile" .bash_profile append "#" \
         "if [ -f \"\${HOME}/.dotfiles/.bash_profile\" ]; then
     . \"\${HOME}/.dotfiles/.bash_profile\"
-fi" "append"
+fi"
 
-    # ~/.zshrc (minimal stub sourcing ~/.dotfiles/.zsh.custom so ~/.zshrc stays clean)
-    ensure_managed_block "${HOME}/.zshrc" "${start_marker}" "${end_marker}" \
+    ensure_stub "${HOME}/.zshrc" .zsh.custom append "#" \
         "if [ -f \"\${HOME}/.dotfiles/.zsh.custom\" ]; then
     source \"\${HOME}/.dotfiles/.zsh.custom\"
-fi" "append"
+fi"
 
-    # ~/.gitconfig (prepend so machine-local [user], [credential], [diff] below override shared defaults)
-    ensure_managed_block "${HOME}/.gitconfig" "${start_marker}" "${end_marker}" \
+    # Prepended, so that machine-local settings below the stub override the shared ones
+    ensure_stub "${HOME}/.gitconfig" .gitconfig prepend "#" \
         "[include]
-	path = ~/.dotfiles/.gitconfig" "prepend"
+	path = ~/.dotfiles/.gitconfig"
 
-    # ~/.tmux.conf (prepend so machine-local tmux overrides below take precedence)
     _migrate_legacy_tmux_conf
-    ensure_managed_block "${HOME}/.tmux.conf" "${start_marker}" "${end_marker}" \
-        "source-file ~/.dotfiles/.tmux.conf" "prepend"
+    ensure_stub "${HOME}/.tmux.conf" .tmux.conf prepend "#" "source-file ~/.dotfiles/.tmux.conf"
 
     # Emacs reads only the first init file it finds, so add to an existing one rather than shadow it
     local emacs_init="${HOME}/.emacs"
@@ -403,6 +342,5 @@ fi" "append"
             break
         fi
     done
-    ensure_managed_block "${emacs_init}" ";; ${start_marker}" ";; ${end_marker}" \
-        '(load "~/.dotfiles/.emacs")' "prepend"
+    ensure_stub "${emacs_init}" .emacs prepend ";; #" '(load "~/.dotfiles/.emacs")'
 }
