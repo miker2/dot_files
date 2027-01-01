@@ -56,18 +56,20 @@ else
     zstyle ':vcs_info:git*' check-for-changes true
     zstyle ':vcs_info:git*' unstagedstr '*'
     zstyle ':vcs_info:git*' stagedstr '+'
-    zstyle ':vcs_info:git*' formats ' %F{red}(%b%u%c)%f'
-    zstyle ':vcs_info:git*' actionformats ' %F{red}(%b|%a%u%c)%f'
+    zstyle ':vcs_info:git*' formats ' (%b%u%c)'
+    zstyle ':vcs_info:git*' actionformats ' (%b|%a%u%c)'
 
     _dotfiles_zsh_precmd() {
         vcs_info
-        # Branch and env names are untrusted: with promptsubst, print -P would run any $(...) in them
+        # Branch and env names are untrusted: with promptsubst, print -P would run any $(...) in them,
+        # and unescaped % characters would be interpreted as prompt escapes (e.g. a branch named "100%").
         setopt localoptions nopromptsubst
-        local py_env
+        local py_env git_info
         py_env="$(_dotfiles_py_env)"
         py_env="${py_env//\%/%%}"
+        git_info="${vcs_info_msg_0_//\%/%%}"
         print
-        print -rP "╭╴%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f${vcs_info_msg_0_}"
+        print -rP "╭╴%F{cyan}${py_env}%f%F{green}%n@%m%f %F{blue}%0~%f%F{red}${git_info}%f"
         PROMPT="╰╴%(?.%F{green}√%f.%F{red}✗%?%f) %F{blue}%# >%f "
     }
 

@@ -17,11 +17,16 @@ install_mac_packages() {
 
     # Installs what is missing and upgrades what is outdated, for the listed packages only
     color_print "${_C_CYAN}" "Installing Homebrew packages..."
-    {
+    if ! {
         cat "${HERE}/Brewfile"
         read_package_lists "${HERE}/dependencies/common.txt" | sed 's/.*/brew "&"/'
-    } | brew bundle --file=- \
-        || color_print "${_C_YELLOW}" "Warning: some Homebrew packages failed to install (see above); continuing."
+    } | brew bundle --file=-; then
+        if [[ "${CI:-}" == "true" ]]; then
+            color_print "${_C_RED}" "Homebrew bundle failed in CI." >&2
+            exit 1
+        fi
+        color_print "${_C_YELLOW}" "Warning: some Homebrew packages failed to install (see above); continuing."
+    fi
 
     if [[ -f "${HERE}/mac_modify_system_settings.sh" ]]; then
         bash "${HERE}/mac_modify_system_settings.sh"

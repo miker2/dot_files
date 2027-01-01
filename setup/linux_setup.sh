@@ -53,7 +53,7 @@ install_packages() {
 
 ensure_docker_group() {
     if getent group docker >/dev/null 2>&1; then
-        if ! id -nG "${USER}" | grep -qw docker; then
+        if ! grep -qw docker <<< "$(id -nG "${USER}")"; then
             color_print "${_C_CYAN}" "Adding ${USER} to docker group (re-login required to take effect)..."
             sudo usermod -aG docker "${USER}"
         fi
