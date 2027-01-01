@@ -24,7 +24,7 @@ ln -s "${REPO}" "${WORK}/.dotfiles"
 mkdir -p "${WORK}/myproj/.venv"
 printf 'home = /usr/bin\nversion = 3.12.0\n' > "${WORK}/myproj/.venv/pyvenv.cfg"
 
-ENV=(env -i "HOME=${WORK}" "USER=$(id -un)" "PATH=${PATH}" TERM=xterm-256color "LC_ALL=${TEST_LOCALE}" DOTFILES_PROMPT=native)
+ENV=(env -i "HOME=${WORK}" "USER=$(id -un)" "PATH=${PATH}" TERM=xterm-256color "LC_ALL=${TEST_LOCALE}" DOTFILES_PROMPT=native DOTFILES_ICONS=0)
 
 # Drop titles, colors, zero-width markers, blank lines and trailing spaces
 plain() {
@@ -104,6 +104,16 @@ cd "${WORK}/demo" && g checkout -q -b 'feat/100%done'
 compare "percent in branch" 0
 g checkout -q --detach
 compare "detached HEAD" 0
+
+# Oh My Posh shows Nerd Font icons by default (python U+E73C, git U+F1D3)
+icons="$("${ENV[@]}" DOTFILES_ICONS= VIRTUAL_ENV="${WORK}/myproj/.venv" oh-my-posh print primary --shell plain \
+    --config "${REPO}/oh-my-posh-config.omp.json" 2>/dev/null | plain)"
+if [[ "${icons}" == *"($(printf '\356\234\274') myproj)"* && "${icons}" == *"($(printf '\357\207\223') "* ]]; then
+    echo "ok    icons are on by default"
+else
+    echo "FAIL  icons are on by default: ${icons}"
+    FAILURES=$((FAILURES + 1))
+fi
 
 echo
 echo "${FAILURES} failure(s)"
