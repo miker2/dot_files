@@ -105,10 +105,10 @@ compare "percent in branch" 0
 g checkout -q --detach
 compare "detached HEAD" 0
 
-# Oh My Posh shows Nerd Font icons by default (python U+E73C, git U+F1D3)
+# Oh My Posh shows Nerd Font icons by default (python U+E73C, git U+E702)
 icons="$("${ENV[@]}" DOTFILES_ICONS= VIRTUAL_ENV="${WORK}/myproj/.venv" oh-my-posh print primary --shell plain \
     --config "${REPO}/oh-my-posh-config.omp.json" 2>/dev/null | plain)"
-if [[ "${icons}" == *"($(printf '\356\234\274') myproj)"* && "${icons}" == *"($(printf '\357\207\223') "* ]]; then
+if [[ "${icons}" == *"($(printf '\356\234\274') myproj)"* && "${icons}" == *"($(printf '\356\234\202') "* ]]; then
     echo "ok    icons are on by default"
 else
     echo "FAIL  icons are on by default: ${icons}"
