@@ -235,6 +235,34 @@ install_nerd_font() {
     rm -rf "${tmp_dir}"
 }
 
+# Installed desktop sessions. "systemctl get-default" is no help: Ubuntu Server also says "graphical".
+has_desktop() {
+    compgen -G '/usr/share/xsessions/*.desktop' >/dev/null || compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null
+}
+
+has_ghostty() {
+    command -v ghostty >/dev/null 2>&1 || [[ -x /snap/bin/ghostty || -d /Applications/Ghostty.app ]]
+}
+
+# Linux only; macOS gets Ghostty from setup/Brewfile.
+install_ghostty() {
+    if [[ "${IS_JETSON}" == "true" ]] || ! has_desktop; then
+        echo "  Skipping Ghostty on Jetson devices and machines without a desktop."
+    elif has_ghostty; then
+        color_print "${_C_CYAN}" "Ghostty already installed. Skipping."
+    elif command -v snap >/dev/null 2>&1; then
+        color_print "${_C_CYAN}" "Installing Ghostty..."
+        sudo snap install ghostty --classic \
+            || color_print "${_C_YELLOW}" "Warning: failed to install Ghostty; continuing without it."
+    elif apt-cache show ghostty >/dev/null 2>&1; then
+        color_print "${_C_CYAN}" "Installing Ghostty..."
+        sudo apt-get install -y ghostty \
+            || color_print "${_C_YELLOW}" "Warning: failed to install Ghostty; continuing without it."
+    else
+        color_print "${_C_YELLOW}" "Ghostty needs snap or Ubuntu 26.04 or later; skipping."
+    fi
+}
+
 install_oh_my_posh() {
     if [[ "${SKIP_OMP}" == "true" ]]; then
         color_print "${_C_CYAN}" "--skip-omp set: skipping Oh My Posh (pure native prompt will be used)."
@@ -302,7 +330,7 @@ ${content}
 ${comment} <<< dotfiles <<<"
 
     if [[ -f "${file}" ]] \
-        && grep -Eq "^[[:space:]]*[^#;]*((^|[[:space:](])(\\.|source|source-file|load)[[:space:]]+|path[[:space:]]*=[[:space:]]*).*\\.dotfiles/${shared_re}([^[:alnum:]._-]|$)" "${file}"; then
+        && grep -Eq "^[[:space:]]*[^#;]*((^|[[:space:](])(\\.|source|source-file|load)[[:space:]]+|(path|config-file)[[:space:]]*=[[:space:]]*).*\\.dotfiles/${shared_re}([^[:alnum:]._-]|$)" "${file}"; then
         echo "  Unchanged: ${file}"
         return 0
     fi
@@ -373,6 +401,10 @@ fi"
 
     _migrate_legacy_tmux_conf
     ensure_stub "${HOME}/.tmux.conf" .tmux.conf prepend "#" "source-file ~/.dotfiles/.tmux.conf"
+
+    if has_ghostty; then
+        ensure_stub "${HOME}/.config/ghostty/config" ghostty.conf prepend "#" "config-file = ~/.dotfiles/ghostty.conf"
+    fi
 
     # Emacs reads only the first init file it finds, so add to an existing one rather than shadow it
     local emacs_init="${HOME}/.emacs"

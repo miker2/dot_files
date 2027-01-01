@@ -46,6 +46,7 @@ Setup uses **idempotent source/include stubs** (`# >>> dotfiles >>>` ... `# <<< 
 - `~/.zshrc` → minimal stub sourcing `~/.dotfiles/.zsh.custom` (which also sources optional machine-local `~/.zsh.custom` so `~/.zshrc` stays clean)
 - `~/.gitconfig` → prepends `[include] path = ~/.dotfiles/.gitconfig`
 - `~/.tmux.conf` → prepends `source-file ~/.dotfiles/.tmux.conf`
+- `~/.config/ghostty/config` → prepends `config-file = ~/.dotfiles/ghostty.conf` (only where Ghostty is installed)
 - `~/.emacs` (or your existing Emacs init file) → prepends `(load "~/.dotfiles/.emacs")`
 
 This keeps machine-specific settings (work vs. personal git `[user]`/credential helpers, optional `~/.bash.custom` / `~/.zsh.custom`, `conda init`, `nvm`, `lmstudio`, local aliases) out of the repo so `~/.dotfiles` stays clean and easy to sync via `git pull`.
@@ -55,7 +56,8 @@ This keeps machine-specific settings (work vs. personal git `[user]`/credential 
 Both **bash** (default on Linux) and **zsh** (default on macOS) are supported with a shared [shell/common.sh](shell/common.sh) and matching 2-line `╭╴` / `╰╴` prompts:
 
 - **Oh My Posh (default on full setup):** Full setup installs `oh-my-posh` (via Homebrew on macOS and `ohmyposh.dev/install.sh` into `~/.local/bin` on Linux `x86_64`/`aarch64`) and initializes it with `~/.dotfiles/oh-my-posh-config.omp.json`.
-- **Icons:** the Oh My Posh prompt shows git and Python icons, which need a Nerd Font on the computer you're typing at (not on machines you SSH into). Full setup installs RobotoMono Nerd Font, except on 32-bit and Jetson devices. Select it in each terminal app's settings. If you see boxes instead of icons, set `export DOTFILES_ICONS=0` before the `# >>> dotfiles >>>` block. The native prompt never uses icons.
+- **Icons:** the Oh My Posh prompt shows git and Python icons, which need a Nerd Font on the computer you're typing at (not on machines you SSH into). Full setup installs RobotoMono Nerd Font, except on 32-bit and Jetson devices. Ghostty uses it automatically; in other terminal apps, select it in the settings. If you see boxes instead of icons, set `export DOTFILES_ICONS=0` before the `# >>> dotfiles >>>` block. The native prompt never uses icons.
+- **Ghostty:** full setup installs it on macOS and on Linux machines with a desktop, never on Jetson devices. To use another font, set `font-family` in `~/.config/ghostty/config`.
 - **Pure native fallback:** If `oh-my-posh` is not installed (or `--skip-omp` is used), both bash and zsh automatically fall back to a matching zero-dependency native 2-line prompt showing active `uv`/venv and conda environments, `user@host`, path, git branch and clean/dirty state, and exit status. CI checks that it matches Oh My Posh apart from the git details.
 - **Git state:** the branch is green when clean and magenta when there are changes. The native prompt marks changes with `*`; Oh My Posh shows details: `(main ↑1 ~2 ?1)` means 1 commit ahead (`↓` is behind), then staged changes in green and unstaged in red, where `+` is added, `~` modified, `-` deleted, `?` untracked and `x` conflicted. It also turns magenta when there are stashes.
 - **Per-machine override:** Set `export DOTFILES_PROMPT=auto|omp|native|none` in `~/.bashrc` or `~/.zshrc` before the `# >>> dotfiles >>>` block (`none` skips dotfiles prompt setup completely).

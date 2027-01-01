@@ -294,4 +294,7 @@ jobs:
           done
           zsh -ic 'alias ll' </dev/null
           ls ~/Library/Fonts | grep -q RobotoMonoNerdFont
+          ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
+          "${ghostty}" +validate-config
+          "${ghostty}" +show-config | tee /dev/stderr | grep -q "font-family = RobotoMono Nerd Font"
           /bin/bash tests/prompt_parity.sh
