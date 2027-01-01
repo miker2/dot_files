@@ -343,6 +343,45 @@ font_install_follows_device() {
 }
 check "Nerd Font skips 32-bit and Jetson, and a failed download is not fatal" font_install_follows_device
 
+# --- Ghostty ---
+GHOSTTY_STUBS="${WORK}/ghostty-stubs"
+mkdir -p "${GHOSTTY_STUBS}"
+printf '#!/bin/sh\necho "$*" >> "%s"\nexit 1\n' "${WORK}/ghostty.log" > "${GHOSTTY_STUBS}/sudo"
+printf '#!/bin/sh\nexit 0\n' > "${GHOSTTY_STUBS}/snap"
+chmod +x "${GHOSTTY_STUBS}"/*
+
+ghostty_install_follows_device() {
+    local case_ jetson desktop present expected
+    # jetson, desktop, already installed -> expected command ("-" for none)
+    for case_ in "false true false snap" "true true false -" "false false false -" "false true true -"; do
+        read -r jetson desktop present expected <<< "${case_}"
+        : > "${WORK}/ghostty.log"
+        STUB_PATH="${GHOSTTY_STUBS}:" in_home "${WORK}" "${TEST_BASH}" -euo pipefail -c ". '${REPO}/setup/common_setup.sh'
+            IS_JETSON=${jetson}; has_desktop() { ${desktop}; }; has_ghostty() { ${present}; }; install_ghostty" >/dev/null || return 1
+        if [[ "${expected}" == "-" ]]; then
+            [[ ! -s "${WORK}/ghostty.log" ]] || return 1
+        else
+            grep -q "^${expected} install ghostty" "${WORK}/ghostty.log" || return 1
+        fi
+    done
+}
+check "Ghostty installs only on non-Jetson desktops, and a failure is not fatal" ghostty_install_follows_device
+
+ghostty_stub_keeps_local_config() {
+    local home before
+    home="$(new_home ghostty)"
+    mkdir -p "${home}/.config/ghostty" "${WORK}/ghostty-bin"
+    printf '#!/bin/sh\n' > "${WORK}/ghostty-bin/ghostty"
+    chmod +x "${WORK}/ghostty-bin/ghostty"
+    printf 'theme = mine\n' > "${home}/.config/ghostty/config"
+    STUB_PATH="${WORK}/ghostty-bin:" run_setup "${home}" || return 1
+    before="$(cat "${home}/.config/ghostty/config")"
+    [[ "${before}" == *"config-file = ~/.dotfiles/ghostty.conf"*"theme = mine" ]] || return 1
+    STUB_PATH="${WORK}/ghostty-bin:" run_setup "${home}"
+    [[ "$(cat "${home}/.config/ghostty/config")" == "${before}" ]]
+}
+check "Ghostty stub is added once and keeps the local config" ghostty_stub_keeps_local_config
+
 # --- Emacs ---
 emacs_loads() {
     local home

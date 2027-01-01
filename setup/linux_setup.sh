@@ -175,6 +175,7 @@ main() {
         install_python_tools
         install_oh_my_posh
         install_nerd_font
+        install_ghostty
     else
         color_print "${_C_CYAN}" "--dotfiles-only set: skipping apt, Docker, Python, and Oh My Posh installs."
     fi

@@ -13,5 +13,6 @@ brew "wget"
 brew "zsh-completions"
 
 cask "font-roboto-mono-nerd-font"
+cask "ghostty"
 cask "visual-studio-code"
 cask "xquartz"
